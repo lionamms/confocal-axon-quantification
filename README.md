@@ -2,7 +2,12 @@
 
 面向弯曲神经三维共聚焦 Z-stack 的再生轴突定量分析 skill。它规定如何根据物理弧长拉直神经、建立三维信号、分割合格结构、在目标截面计数，并输出参数敏感性和可追溯质控。
 
-该 skill 是可迁移的方法规范，不包含原始显微镜数据，也不绑定特定样本的强度阈值、体素尺寸或最短长度。
+项目采用双格式发布：
+
+- **Codex skill**：保留 `SKILL.md + references/` 的渐进披露结构；
+- **DeepSeek prompt pack**：把完整方法合并为单个 `SYSTEM_PROMPT.md`，适用于支持自定义系统提示或 Agent 的 DeepSeek harness。
+
+该 package 是可迁移的方法规范，不包含原始显微镜数据，也不绑定特定样本的强度阈值、体素尺寸或最短长度。
 
 ## 适用边界
 
@@ -12,22 +17,23 @@
 
 完整方法入口见 [SKILL.md](confocal-axon-quantification/SKILL.md)。
 
-## 安装
+## Codex 安装
 
-发布到 GitHub 后，可将下面的 `<owner>` 替换为仓库所有者，再使用 `skill-installer`：
+使用 `skill-installer`：
 
 ```powershell
 python <skill-installer路径>\scripts\install-skill-from-github.py `
-  --repo <owner>/confocal-axon-quantification `
+  --repo lionamms/confocal-axon-quantification `
   --path confocal-axon-quantification `
-  --ref v1.0.1
+  --ref v1.1.0
 ```
 
 也可以手动克隆并复制：
 
 ```powershell
-$RepositoryUrl = "https://github.com/<owner>/confocal-axon-quantification.git"
-git clone --branch v1.0.1 $RepositoryUrl confocal-axon-quantification-repo
+git clone --branch v1.1.0 `
+  https://github.com/lionamms/confocal-axon-quantification.git `
+  confocal-axon-quantification-repo
 Copy-Item `
   .\confocal-axon-quantification-repo\confocal-axon-quantification `
   "$HOME\.codex\skills\confocal-axon-quantification" `
@@ -36,7 +42,19 @@ Copy-Item `
 
 安装后，skill 会在下一轮对话中可用。
 
+## DeepSeek harness 安装
+
+DeepSeek 模型本身不安装 skill；是否支持自动发现取决于具体 harness。项目提供不依赖 Codex 机制的通用 prompt pack：
+
+- 单文件版本：[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md)
+- 安装说明：[deepseek/README.md](deepseek/README.md)
+- Release 压缩包：[confocal-axon-quantification-deepseek-v1.1.0.zip](https://github.com/lionamms/confocal-axon-quantification/releases/download/v1.1.0/confocal-axon-quantification-deepseek-v1.1.0.zip)
+
+如果 harness 支持自定义 Agent 或 system prompt，可将 `SYSTEM_PROMPT.md` 导入或粘贴到对应配置中。若 harness 只支持多文件知识库，可把 `deepseek/references/` 一并加入。若 harness 使用自己的 plugin/manifest 规范，仍需按该 harness 的 schema 添加原生适配文件；本仓库不伪造未经验证的 manifest。
+
 ## 使用
+
+Codex 中：
 
 ```text
 使用 $confocal-axon-quantification 分析以下共聚焦数据：
@@ -46,6 +64,19 @@ Copy-Item `
 损伤原点：坐标 / ROI / 独立标记通道 / 按强度下降推断
 距离序列：是否包含 0 µm，以及间隔
 中心线来源：
+最短合格长度：
+输出目录：
+```
+
+DeepSeek harness 中可使用普通语言触发已加载的 prompt：
+
+```text
+严格使用 confocal-axon-quantification prompt pack 分析以下共聚焦数据：
+
+文件路径：
+目标通道：
+损伤原点：
+距离序列：
 最短合格长度：
 输出目录：
 ```
@@ -76,7 +107,7 @@ Copy-Item `
 
 ## 版本与变更
 
-当前发布版本为 `v1.0.1`。版本遵循语义化规则；方法与阈值规则的实质变化应提升 minor 或 major 版本，文档、安装和元数据修复使用 patch 版本。
+当前发布版本为 `v1.1.0`。版本遵循语义化规则；方法与阈值规则的实质变化应提升 major 版本，新增兼容格式或使用方式提升 minor 版本，文档和元数据修复使用 patch 版本。
 
 变更记录见 [CHANGELOG.md](CHANGELOG.md)，引用信息见 [CITATION.cff](CITATION.cff)。
 

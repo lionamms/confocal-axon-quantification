@@ -2,7 +2,7 @@
 name: confocal-axon-quantification
 description: Analyze 3D confocal Z-stacks of curved nerves and count regenerating axons at physical distances along a centerline, including 3D segmentation, cross-section counting, sensitivity analysis, QC, and traceable reporting. Use for LSM, TIFF, OME-TIFF, or other calibrated confocal stacks of a nerve; do not use it for MIP-only images or generic cell/particle counts.
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
   short-description: 三维共聚焦视神经再生轴突定量分析
 ---
 
