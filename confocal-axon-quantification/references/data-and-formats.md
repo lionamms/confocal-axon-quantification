@@ -2,6 +2,24 @@
 
 不同共聚焦文件的可移植性取决于“先识别语义轴和物理校准，再读取像素”，而不是把某个文件格式的固定 page/轴顺序写死。
 
+## 0. 可执行接入工具
+
+`scripts/confocal_io.py` 提供两个稳定入口：
+
+```bash
+# 盘点文件、列出 series、推荐主三维 series，并写出标准清单
+python scripts/confocal_io.py inspect input.lsm --output metadata_manifest.json
+
+# 选定 series/channel/time 后导出标准化 ZYX .npy 和校准 sidecar
+python scripts/confocal_io.py extract input.czi \
+  --series 0 --channel 0 --time 0 \
+  --output work/volume.npy
+```
+
+`extract` 支持可选的 `--z-range/--y-range/--x-range start:stop` 裁剪和 `--max-memory-gb` 内存保护。输出 `.npy` 始终按 `(Z,Y,X)` 排列，旁边生成 `.metadata.json`，记录原始路径、backend、所选 series/channel/time、dtype、shape 和体素尺寸。若输入是 2D，工具会写成 `(1,Y,X)` 并明确标记；正式三维分析仍应拒绝 Z=1 数据。
+
+先运行 `inspect`，再根据其 `recommended_series`、shape、axes 和 warnings 人工确认。推荐值只是选择辅助，不能替代对通道、拼接和缩略图的核对。
+
 ## 1. 文件盘点清单
 
 为每个输入文件记录：
@@ -26,9 +44,30 @@
 
 ### 厂商容器（如 CZI、LIF、ND2 等）
 
-- 优先使用厂商读取器或经验证的多格式显微镜库直接读取目标体积和元数据。
+- 优先使用厂商读取器或经验证的多格式显微镜库直接读取目标体积和元数据。`inspect` 会自动尝试已安装的对应 backend；缺失依赖不会崩溃，而会返回安装提示和其它可用 fallback。
 - 记录所选 scene/position、time、channel 和 Z 层范围。若库的轴顺序与厂商界面不同，用一小块已知区域做值级核对。
 - 无直接读取能力时，导出完整位深和校准的 TIFF/OME-TIFF；核对维数、强度直方图和体素尺寸后再分析。不要把压缩截图或屏幕导出用于定量。
+
+当前内置适配：
+
+| 格式 | 默认 backend | 安装依赖 | 备注 |
+|---|---|---|---|
+| LSM / TIFF / BigTIFF / OME-TIFF | `tifffile` | `pip install tifffile` | 识别 series axes/shape、LSM VoxelSize、OME PhysicalSize、ImageJ spacing |
+| OIF / OIB | `oiffile` | `pip install oiffile` | axes 和校准需结合 comments 核对 |
+| LIF | `readlif` | `pip install readlif` | 核对 scale 的单位和轴顺序 |
+| ND2 | `nd2` | `pip install nd2` | 核对 `voxel_size()` 的顺序和单位 |
+| CZI | `aicspylibczi` | `pip install aicspylibczi` | scene/channel/position 可从 dimensions 读取；物理缩放需检查元数据 XML |
+| 其它容器 | `bioio` 或 `aicsimageio` | `pip install bioio` 或 `pip install aicsimageio` | 需要安装对应的 reader plugin；仍要检查轴和单位 |
+
+任何 backend 都遵循同一输出结构：
+
+- `detected_format`、`backend`、`backend_version`；
+- `file.path/size_bytes/sha256`；
+- 每个 series 的 `axes/shape/dtype/spatial_shape_zyx/is_3d/z_planes/channels/timepoints/voxel_size_um`；
+- `recommended_series`；
+- `warnings` 和 backend 尝试记录。
+
+若所有 backend 均不可用，先安装对应 reader。仍不可读时，在 Fiji/Bio-Formats 或厂商软件中导出完整位深、校准正确的 OME-TIFF；不要把“扩展名能打开”视为校准和轴语义已验证。
 
 ## 3. 轴、通道和多维数据
 

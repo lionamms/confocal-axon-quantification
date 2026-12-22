@@ -17,6 +17,11 @@
 /work/
 /dist/
 /analysis_outputs/
+/analysis_*/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
 
 # Local configuration and credentials
 .env

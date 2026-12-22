@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.3.0] - 2026-12-22
+
+### Added
+
+- Executable `scripts/confocal_io.py` with `inspect` and `extract` commands.
+- Direct LSM/TIFF/BigTIFF/OME-TIFF metadata inspection and calibrated ZYX extraction.
+- Optional adapters for CZI, LIF, ND2, OIF/OIB, BioIO, and AICSImageIO readers.
+- Standard metadata manifest with series axes, shape, dtype, channels, voxel sizes, recommendations, warnings, and reader attempts.
+- Memory-guarded extraction to calibrated `(Z,Y,X)` `.npy` plus metadata sidecar.
+
+### Changed
+
+- Expanded the data-and-formats reference with backend installation guidance and manifest schema.
+- Updated skill instructions to begin format inspection with the executable tool when available.
+- Updated package metadata to `1.3.0`.
+
+The quantitative counting logic is unchanged from `v1.2.0`.
+
 ## [1.2.0] - 2026-12-22
 
 ### Added

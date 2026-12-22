@@ -5,7 +5,7 @@
 ## 文件
 
 - `SYSTEM_PROMPT.md`：自包含版本，已展开 `SKILL.md` 和全部参考文件；只支持单段系统提示时使用这个文件。
-- Release 压缩包中的 `references/`：与主 skill 目录中的参考文件相同；harness 支持按需读取本地文档时使用。
+- Release 压缩包中的 `references/` 和 `scripts/`：与主 skill 目录相同；harness 支持文件读取或 Python 工具时使用。
 
 ## 安装
 

@@ -1,8 +1,8 @@
-# DeepSeek-compatible system prompt: confocal-axon-quantification v1.2.0
+# DeepSeek-compatible system prompt: confocal-axon-quantification v1.3.0
 
 你正在执行三维共聚焦视神经再生轴突定量分析。严格遵循以下完整方法规范，不得仅凭二维 MIP 输出正式计数，不得编造未观察到的图像证据或参数。
 
-本文件是 v1.2.0 的自包含 DeepSeek/通用 harness prompt pack。正文中出现 `references/*.md` 链接时，对应参考内容已经完整展开在附录 A–D；直接使用文末内容，不依赖 Codex、skill-installer 或本地文件加载机制。
+本文件是 v1.3.0 的自包含 DeepSeek/通用 harness prompt pack。正文中出现 `references/*.md` 链接时，对应内容已展开在附录 A–D；若 harness 能访问随包 `scripts/confocal_io.py`，优先用其 inspect/extract 标准化多格式输入。
 
 ---
 
@@ -34,7 +34,7 @@
 
 ### 1. 盘点数据并建立有效掩膜
 
-优先按元数据识别空间轴、通道、时间、拼接块和分辨率，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。具体格式与轴处理见 [data-and-formats.md](references/data-and-formats.md)。
+优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出 calibrated `(Z,Y,X)` `.npy` 和 sidecar。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
 
 记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。构造不合格体素掩膜；后续平滑、阈值、连通域和长度判断都不能把掩膜外区域当作有效组织。
 
@@ -124,6 +124,7 @@
 - 多峰/脊线去混合、强/弱轨迹和候选漏斗：[deblending-and-audit.md](references/deblending-and-audit.md)
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
+- 多格式元数据盘点与 calibrated 体积提取：`scripts/confocal_io.py`
 
 ---
 
@@ -452,11 +453,29 @@ A_rel = A_abs / max(peak, epsilon)
 
 ---
 
-## Appendix C: Data formats and intake
+## Appendix C: Data formats, intake, and multi-format I/O
 
 # 共聚焦数据接入与格式处理
 
 不同共聚焦文件的可移植性取决于“先识别语义轴和物理校准，再读取像素”，而不是把某个文件格式的固定 page/轴顺序写死。
+
+## 0. 可执行接入工具
+
+`scripts/confocal_io.py` 提供两个稳定入口：
+
+```bash
+# 盘点文件、列出 series、推荐主三维 series，并写出标准清单
+python scripts/confocal_io.py inspect input.lsm --output metadata_manifest.json
+
+# 选定 series/channel/time 后导出标准化 ZYX .npy 和校准 sidecar
+python scripts/confocal_io.py extract input.czi \
+  --series 0 --channel 0 --time 0 \
+  --output work/volume.npy
+```
+
+`extract` 支持可选的 `--z-range/--y-range/--x-range start:stop` 裁剪和 `--max-memory-gb` 内存保护。输出 `.npy` 始终按 `(Z,Y,X)` 排列，旁边生成 `.metadata.json`，记录原始路径、backend、所选 series/channel/time、dtype、shape 和体素尺寸。若输入是 2D，工具会写成 `(1,Y,X)` 并明确标记；正式三维分析仍应拒绝 Z=1 数据。
+
+先运行 `inspect`，再根据其 `recommended_series`、shape、axes 和 warnings 人工确认。推荐值只是选择辅助，不能替代对通道、拼接和缩略图的核对。
 
 ## 1. 文件盘点清单
 
@@ -482,9 +501,30 @@ A_rel = A_abs / max(peak, epsilon)
 
 ### 厂商容器（如 CZI、LIF、ND2 等）
 
-- 优先使用厂商读取器或经验证的多格式显微镜库直接读取目标体积和元数据。
+- 优先使用厂商读取器或经验证的多格式显微镜库直接读取目标体积和元数据。`inspect` 会自动尝试已安装的对应 backend；缺失依赖不会崩溃，而会返回安装提示和其它可用 fallback。
 - 记录所选 scene/position、time、channel 和 Z 层范围。若库的轴顺序与厂商界面不同，用一小块已知区域做值级核对。
 - 无直接读取能力时，导出完整位深和校准的 TIFF/OME-TIFF；核对维数、强度直方图和体素尺寸后再分析。不要把压缩截图或屏幕导出用于定量。
+
+当前内置适配：
+
+| 格式 | 默认 backend | 安装依赖 | 备注 |
+|---|---|---|---|
+| LSM / TIFF / BigTIFF / OME-TIFF | `tifffile` | `pip install tifffile` | 识别 series axes/shape、LSM VoxelSize、OME PhysicalSize、ImageJ spacing |
+| OIF / OIB | `oiffile` | `pip install oiffile` | axes 和校准需结合 comments 核对 |
+| LIF | `readlif` | `pip install readlif` | 核对 scale 的单位和轴顺序 |
+| ND2 | `nd2` | `pip install nd2` | 核对 `voxel_size()` 的顺序和单位 |
+| CZI | `aicspylibczi` | `pip install aicspylibczi` | scene/channel/position 可从 dimensions 读取；物理缩放需检查元数据 XML |
+| 其它容器 | `bioio` 或 `aicsimageio` | `pip install bioio` 或 `pip install aicsimageio` | 需要安装对应的 reader plugin；仍要检查轴和单位 |
+
+任何 backend 都遵循同一输出结构：
+
+- `detected_format`、`backend`、`backend_version`；
+- `file.path/size_bytes/sha256`；
+- 每个 series 的 `axes/shape/dtype/spatial_shape_zyx/is_3d/z_planes/channels/timepoints/voxel_size_um`；
+- `recommended_series`；
+- `warnings` 和 backend 尝试记录。
+
+若所有 backend 均不可用，先安装对应 reader。仍不可读时，在 Fiji/Bio-Formats 或厂商软件中导出完整位深、校准正确的 OME-TIFF；不要把“扩展名能打开”视为校准和轴语义已验证。
 
 ## 3. 轴、通道和多维数据
 

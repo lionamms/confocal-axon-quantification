@@ -1,8 +1,8 @@
 ---
 name: confocal-axon-quantification
-description: Analyze 3D confocal Z-stacks of curved nerves and count regenerating axons at physical distances along a centerline, including hysteresis segmentation, ridge deblending, strong/weak longitudinal tracking, sensitivity analysis, candidate-funnel QC, and traceable reporting. Use for calibrated nerve stacks such as LSM, TIFF, or OME-TIFF; do not use it for MIP-only images or generic cell/particle counts.
+description: Inspect and analyze 3D laser-scanning confocal stacks of curved nerves, including multi-format metadata intake and calibrated ZYX extraction for LSM, TIFF, OME-TIFF, CZI, LIF, ND2, and OIF/OIB, followed by hysteresis segmentation, ridge deblending, strong/weak longitudinal tracking, sensitivity analysis, candidate-funnel QC, and traceable reporting. Do not use it for MIP-only images or generic cell/particle counts.
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
   short-description: 三维共聚焦视神经再生轴突定量分析
 ---
 
@@ -34,7 +34,7 @@ metadata:
 
 ### 1. 盘点数据并建立有效掩膜
 
-优先按元数据识别空间轴、通道、时间、拼接块和分辨率，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。具体格式与轴处理见 [data-and-formats.md](references/data-and-formats.md)。
+优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出 calibrated `(Z,Y,X)` `.npy` 和 sidecar。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
 
 记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。构造不合格体素掩膜；后续平滑、阈值、连通域和长度判断都不能把掩膜外区域当作有效组织。
 
@@ -124,3 +124,4 @@ metadata:
 - 多峰/脊线去混合、强/弱轨迹和候选漏斗：[deblending-and-audit.md](references/deblending-and-audit.md)
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
+- 多格式元数据盘点与 calibrated 体积提取：`scripts/confocal_io.py`

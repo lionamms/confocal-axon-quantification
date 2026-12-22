@@ -9,6 +9,8 @@
 
 该 package 是可迁移的方法规范，不包含原始显微镜数据，也不绑定特定样本的强度阈值、体素尺寸或最短长度。
 
+从 `v1.3.0` 起，skill 附带 `scripts/confocal_io.py`，用于盘点多格式共聚焦文件、标准化 series 元数据并提取 calibrated `(Z,Y,X)` 体积。直接支持 LSM/TIFF/OME-TIFF；CZI、LIF、ND2、OIF/OIB 和通用 BioIO/AICS 容器通过可选 backend 适配。
+
 ## 适用边界
 
 - 适用于具有真实 Z 维度、物理体素尺寸和可用通道信息的 LSM、TIFF、OME-TIFF 或其它共聚焦体积数据。
@@ -25,13 +27,13 @@
 python <skill-installer路径>\scripts\install-skill-from-github.py `
   --repo lionamms/confocal-axon-quantification `
   --path confocal-axon-quantification `
-  --ref v1.2.0
+  --ref v1.3.0
 ```
 
 也可以手动克隆并复制：
 
 ```powershell
-git clone --branch v1.2.0 `
+git clone --branch v1.3.0 `
   https://github.com/lionamms/confocal-axon-quantification.git `
   confocal-axon-quantification-repo
 Copy-Item `
@@ -48,7 +50,7 @@ DeepSeek 模型本身不安装 skill；是否支持自动发现取决于具体 h
 
 - 单文件版本：[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md)
 - 安装说明：[deepseek/README.md](deepseek/README.md)
-- Release 压缩包：[confocal-axon-quantification-deepseek-v1.2.0.zip](https://github.com/lionamms/confocal-axon-quantification/releases/download/v1.2.0/confocal-axon-quantification-deepseek-v1.2.0.zip)
+- Release 压缩包：[confocal-axon-quantification-deepseek-v1.3.0.zip](https://github.com/lionamms/confocal-axon-quantification/releases/download/v1.3.0/confocal-axon-quantification-deepseek-v1.3.0.zip)
 
 如果 harness 支持自定义 Agent 或 system prompt，可将 `SYSTEM_PROMPT.md` 导入或粘贴到对应配置中。若 harness 只支持多文件知识库，可把 Release 压缩包中的 `references/` 一并加入。若 harness 使用自己的 plugin/manifest 规范，仍需按该 harness 的 schema 添加原生适配文件；本仓库不伪造未经验证的 manifest。
 
@@ -88,6 +90,7 @@ DeepSeek harness 中可使用普通语言触发已加载的 prompt：
 正式分析应生成：
 
 - 数据与参数配置；
+- 多格式元数据清单和标准化 calibrated 体积；
 - 三维对象和全部候选交点表；
 - 每个距离的强目标、弱滞回恢复、短轨迹、无强种子、边界、拒绝和模糊候选漏斗；
 - 目标截面峰/脊线去混合、鞍部显著性、表观宽度和粗细分层审计；
@@ -96,6 +99,19 @@ DeepSeek harness 中可使用普通语言触发已加载的 prompt：
 - 说明计数定义、分支规则、长度过滤、不确定性和范围限制的分析摘要。
 
 去混合和轨迹追踪规则见 [deblending-and-audit.md](confocal-axon-quantification/references/deblending-and-audit.md)，输出字段与质控要求见 [qc-and-reporting.md](confocal-axon-quantification/references/qc-and-reporting.md)。
+
+## 多格式读取
+
+```bash
+python confocal-axon-quantification/scripts/confocal_io.py inspect input.lsm \
+  --output metadata_manifest.json
+
+python confocal-axon-quantification/scripts/confocal_io.py extract input.czi \
+  --series 0 --channel 0 --time 0 \
+  --output work/volume.npy
+```
+
+`inspect` 返回格式、reader 版本、全部 series、axes、shape、dtype、体素尺寸、通道数和推荐三维 series。`extract` 输出 `(Z,Y,X)` `.npy` 及校准 sidecar。可选 reader 缺失时会返回安装提示，不会静默猜轴或单位。
 
 ## 数据与隐私
 
@@ -109,7 +125,7 @@ DeepSeek harness 中可使用普通语言触发已加载的 prompt：
 
 ## 版本与变更
 
-当前发布版本为 `v1.2.0`。版本遵循语义化规则：新增方法层或兼容格式提升 minor 版本，不兼容的输入输出或契约变化提升 major 版本，文档和元数据修复使用 patch 版本。
+当前发布版本为 `v1.3.0`。版本遵循语义化规则：新增方法层或兼容格式提升 minor 版本，不兼容的输入输出或契约变化提升 major 版本，文档和元数据修复使用 patch 版本。
 
 变更记录见 [CHANGELOG.md](CHANGELOG.md)，引用信息见 [CITATION.cff](CITATION.cff)。
 
