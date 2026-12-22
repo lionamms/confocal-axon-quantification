@@ -1,0 +1,26 @@
+# Raw confocal/microscopy data
+*.lsm
+*.czi
+*.lif
+*.nd2
+*.oir
+*.vsi
+*.tif
+*.tiff
+*.ome.tif
+*.ome.tiff
+*.h5
+*.hdf5
+
+# Local analysis and packaging artifacts
+/data/
+/work/
+/dist/
+/analysis_outputs/
+
+# Local configuration and credentials
+.env
+.env.*
+*.token
+*.secret
+*.secrets

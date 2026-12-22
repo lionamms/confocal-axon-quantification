@@ -1,0 +1,85 @@
+# confocal-axon-quantification
+
+面向弯曲神经三维共聚焦 Z-stack 的再生轴突定量分析 skill。它规定如何根据物理弧长拉直神经、建立三维信号、分割合格结构、在目标截面计数，并输出参数敏感性和可追溯质控。
+
+该 skill 是可迁移的方法规范，不包含原始显微镜数据，也不绑定特定样本的强度阈值、体素尺寸或最短长度。
+
+## 适用边界
+
+- 适用于具有真实 Z 维度、物理体素尺寸和可用通道信息的 LSM、TIFF、OME-TIFF 或其它共聚焦体积数据。
+- 最终计数单位是“合格三维信号支撑的截面交点数”，不是二维 MIP 峰数，也不是简单的三维连通域数量。
+- 只有 MIP、单张切片或缺少物理校准的数据不能用于正式微米级定量。
+
+完整方法入口见 [SKILL.md](confocal-axon-quantification/SKILL.md)。
+
+## 安装
+
+发布到 GitHub 后，可将下面的 `<owner>` 替换为仓库所有者，再使用 `skill-installer`：
+
+```powershell
+python <skill-installer路径>\scripts\install-skill-from-github.py `
+  --repo <owner>/confocal-axon-quantification `
+  --path confocal-axon-quantification `
+  --ref v1.0.1
+```
+
+也可以手动克隆并复制：
+
+```powershell
+$RepositoryUrl = "https://github.com/<owner>/confocal-axon-quantification.git"
+git clone --branch v1.0.1 $RepositoryUrl confocal-axon-quantification-repo
+Copy-Item `
+  .\confocal-axon-quantification-repo\confocal-axon-quantification `
+  "$HOME\.codex\skills\confocal-axon-quantification" `
+  -Recurse
+```
+
+安装后，skill 会在下一轮对话中可用。
+
+## 使用
+
+```text
+使用 $confocal-axon-quantification 分析以下共聚焦数据：
+
+文件路径：
+目标通道：
+损伤原点：坐标 / ROI / 独立标记通道 / 按强度下降推断
+距离序列：是否包含 0 µm，以及间隔
+中心线来源：
+最短合格长度：
+输出目录：
+```
+
+不知道全部参数时，只需提供原始文件路径和实验目标。skill 会先检查格式、series、轴、通道、体素尺寸、强度范围和有效区域，再确定哪些信息必须由用户补充。
+
+## 主要交付
+
+正式分析应生成：
+
+- 数据与参数配置；
+- 三维对象和全部候选交点表；
+- 每个距离的计数及参数敏感性包络；
+- 原始概览、拉直图、损伤原点依据和逐截面质控；
+- 说明计数定义、分支规则、长度过滤、不确定性和范围限制的分析摘要。
+
+输出字段与质控要求见 [qc-and-reporting.md](confocal-axon-quantification/references/qc-and-reporting.md)。
+
+## 数据与隐私
+
+不要把以下内容提交到公开仓库：
+
+- 未公开的原始或派生显微图像；
+- 临床样本、患者、动物或实验记录标识；
+- 个人目录、内网地址、访问令牌或密码。
+
+仓库的 `.gitignore` 默认排除常见原始显微镜格式和本地工作目录，但提交前仍应人工检查暂存内容。
+
+## 版本与变更
+
+当前发布版本为 `v1.0.1`。版本遵循语义化规则；方法与阈值规则的实质变化应提升 minor 或 major 版本，文档、安装和元数据修复使用 patch 版本。
+
+变更记录见 [CHANGELOG.md](CHANGELOG.md)，引用信息见 [CITATION.cff](CITATION.cff)。
+
+## 许可证
+
+本仓库采用 [MIT License](LICENSE)。

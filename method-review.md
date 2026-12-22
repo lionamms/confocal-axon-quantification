@@ -2,7 +2,7 @@
 
 版本：`v1.0.0`
 
-审查对象：`C:\Users\liona\Downloads\agent.md`
+审查对象：原始用户提供的 `agent.md`
 
 源文件 SHA-256：`0BB5799A106C10D03853B9389B1AFEB857B7F29BF98C48100FD3E69D30815A61`
 
