@@ -25,13 +25,13 @@
 python <skill-installer路径>\scripts\install-skill-from-github.py `
   --repo lionamms/confocal-axon-quantification `
   --path confocal-axon-quantification `
-  --ref v1.1.0
+  --ref v1.2.0
 ```
 
 也可以手动克隆并复制：
 
 ```powershell
-git clone --branch v1.1.0 `
+git clone --branch v1.2.0 `
   https://github.com/lionamms/confocal-axon-quantification.git `
   confocal-axon-quantification-repo
 Copy-Item `
@@ -48,9 +48,9 @@ DeepSeek 模型本身不安装 skill；是否支持自动发现取决于具体 h
 
 - 单文件版本：[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md)
 - 安装说明：[deepseek/README.md](deepseek/README.md)
-- Release 压缩包：[confocal-axon-quantification-deepseek-v1.1.0.zip](https://github.com/lionamms/confocal-axon-quantification/releases/download/v1.1.0/confocal-axon-quantification-deepseek-v1.1.0.zip)
+- Release 压缩包：[confocal-axon-quantification-deepseek-v1.2.0.zip](https://github.com/lionamms/confocal-axon-quantification/releases/download/v1.2.0/confocal-axon-quantification-deepseek-v1.2.0.zip)
 
-如果 harness 支持自定义 Agent 或 system prompt，可将 `SYSTEM_PROMPT.md` 导入或粘贴到对应配置中。若 harness 只支持多文件知识库，可把 `deepseek/references/` 一并加入。若 harness 使用自己的 plugin/manifest 规范，仍需按该 harness 的 schema 添加原生适配文件；本仓库不伪造未经验证的 manifest。
+如果 harness 支持自定义 Agent 或 system prompt，可将 `SYSTEM_PROMPT.md` 导入或粘贴到对应配置中。若 harness 只支持多文件知识库，可把 Release 压缩包中的 `references/` 一并加入。若 harness 使用自己的 plugin/manifest 规范，仍需按该 harness 的 schema 添加原生适配文件；本仓库不伪造未经验证的 manifest。
 
 ## 使用
 
@@ -89,11 +89,13 @@ DeepSeek harness 中可使用普通语言触发已加载的 prompt：
 
 - 数据与参数配置；
 - 三维对象和全部候选交点表；
+- 每个距离的强目标、弱滞回恢复、短轨迹、无强种子、边界、拒绝和模糊候选漏斗；
+- 目标截面峰/脊线去混合、鞍部显著性、表观宽度和粗细分层审计；
 - 每个距离的计数及参数敏感性包络；
 - 原始概览、拉直图、损伤原点依据和逐截面质控；
 - 说明计数定义、分支规则、长度过滤、不确定性和范围限制的分析摘要。
 
-输出字段与质控要求见 [qc-and-reporting.md](confocal-axon-quantification/references/qc-and-reporting.md)。
+去混合和轨迹追踪规则见 [deblending-and-audit.md](confocal-axon-quantification/references/deblending-and-audit.md)，输出字段与质控要求见 [qc-and-reporting.md](confocal-axon-quantification/references/qc-and-reporting.md)。
 
 ## 数据与隐私
 
@@ -107,7 +109,7 @@ DeepSeek harness 中可使用普通语言触发已加载的 prompt：
 
 ## 版本与变更
 
-当前发布版本为 `v1.1.0`。版本遵循语义化规则；方法与阈值规则的实质变化应提升 major 版本，新增兼容格式或使用方式提升 minor 版本，文档和元数据修复使用 patch 版本。
+当前发布版本为 `v1.2.0`。版本遵循语义化规则：新增方法层或兼容格式提升 minor 版本，不兼容的输入输出或契约变化提升 major 版本，文档和元数据修复使用 patch 版本。
 
 变更记录见 [CHANGELOG.md](CHANGELOG.md)，引用信息见 [CITATION.cff](CITATION.cff)。
 
