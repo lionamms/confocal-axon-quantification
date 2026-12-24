@@ -1,11 +1,11 @@
-# DeepSeek harness 安装说明
+# DeepSeek / 通用 harness 安装说明（v1.6.1）
 
 本目录提供不依赖 Codex `skill-installer` 的通用 prompt pack。它不能保证所有名为 DeepSeek 的 harness 都能自动发现；安装方式取决于 harness 是否支持 system prompt、自定义 Agent、知识文件或原生 plugin manifest。
 
 ## 文件
 
-- `SYSTEM_PROMPT.md`：自包含版本，已展开 `SKILL.md` 和全部参考文件；只支持单段系统提示时使用这个文件。
-- Release 压缩包中的 `references/` 和 `scripts/`：与主 skill 目录相同；harness 支持文件读取或 Python 工具时使用。
+- `SYSTEM_PROMPT.md`：v1.6.1 自包含版本，已展开 `SKILL.md` 和全部五个参考文件；只支持单段系统提示时使用这个文件。
+- `references/` 和 `scripts/`：与主 skill 目录相同；harness 支持文件读取或 Python 工具时使用。脚本包括 `confocal_io.py`、`auto_injury.py`、`injury_annotation.py` 和 `direction_regression.py`。
 
 ## 安装
 
@@ -38,7 +38,7 @@
 输出目录：
 ```
 
-如果只提供原始数据路径和实验目标，prompt 会先要求盘点格式、轴、通道、物理校准和有效区域。
+如果只提供原始数据路径和实验目标，prompt 会先要求盘点格式、轴、通道、物理校准和有效区域。原始文件没有人工颜色标记时，可使用无标记自动模式计算中心线、方向、损伤原点和置信度；MIP 只作几何证据，最终计数仍由原始三维体积完成。
 
 ## 能力要求
 

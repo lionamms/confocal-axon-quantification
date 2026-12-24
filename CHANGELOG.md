@@ -1,5 +1,67 @@
 # Changelog
 
+## [1.6.1] - 2026-12-24
+
+### Added
+
+- Coordinate-invariance regression script for automatic proximal-to-distal direction under rotations, mirrors, transpose, intensity scaling, and resampling.
+- Explicit separation of local centerline tangent, global proximal-to-distal direction, and injury-to-distal unit direction.
+- Per-evidence direction scores, weighted direction score, supporting-evidence count, and `direction_ambiguous` downgrade behavior.
+
+### Changed
+
+- Automatic direction no longer relies on a single intensity drop or fixed screen orientation.
+- Direction requires at least three corroborating end-to-end evidence classes before committing a sign.
+- Symmetric weak-evidence cases retain both directions and cannot enter automatic quantification.
+
+## [1.6.0] - 2026-12-24
+
+### Added
+
+- `scripts/auto_injury.py` for marker-free automatic centerline, direction, and injury-origin inference from an unannotated grayscale MIP.
+- Automatic saturation-plateau detection and confidence/uncertainty fields.
+- Marker-free runtime mode; yellow-proximal, blue-distal, and red-line annotations are used only for calibration and evaluation.
+
+### Changed
+
+- Extended `references/injury-origin.md`, analysis protocol, and QC schema with automatic injury-origin states and outputs.
+- Clarified that MIP analysis is geometric evidence only and final crossings still require the calibrated 3D volume.
+
+## [1.5.0] - 2026-12-24
+
+### Added
+
+- `scripts/injury_annotation.py` with red-line detection/mapping, yellow-proximal and blue-distal anchor detection, and physical centerline intersection.
+- `references/injury-origin.md` describing manual annotation, direction anchoring, uncertainty, and annotation-bounded gradient refinement.
+
+### Changed
+
+- Manual annotations are geometric evidence only and never substitute for quantitative fluorescence intensity.
+- Gradient refinement may override a manual injury estimate only inside its declared uncertainty interval.
+
+## [1.4.1] - 2026-12-24
+
+### Fixed
+
+- Real-file compatibility for `readlif 0.6.6`, `nd2 0.12.1`, and `aicspylibczi 4.0.1`.
+- LIF series dimensions, mosaic exposure, scale ordering/sign, and final-merged series recommendation.
+- ND2 `VoxelSize(x,y,z)` named attributes, axis parsing, and array extraction.
+- CZI `get_dims_shape()` support and SI-metre XML scaling conversion.
+- Explicit calibration basis and safer unverified/missing calibration states.
+
+## [1.4.0] - 2026-12-24
+
+### Added
+
+- Mutually exclusive `terminal_status` for every target candidate and additive candidate-funnel invariants.
+- Machine-readable calibration status, source hashes, backend versions, source axes, normalized crop indices, and quantification-readiness flags.
+- Pre-registered reliability policy, support-domain denominator, and explicit missing-support `null/NA` handling.
+
+### Changed
+
+- Separated 3D segmentation thresholds `T_low/T_high` from target-section trajectory thresholds `T_weak/T_strong`.
+- Hardened axis normalization, output-path protection, vendor-unit handling, and explicit invalid-mask filtering.
+
 ## [1.3.0] - 2026-12-22
 
 ### Added
