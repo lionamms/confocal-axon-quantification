@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this skill in academic work, please cite it using these metadata."
 title: "confocal-axon-quantification"
-abstract: "A reusable agent-skill package for three-dimensional confocal quantification of regenerating axons along a curved nerve, with explicit calibration QC, manual and marker-free injury localization, orientation-invariant direction inference, exact-section tissue evidence, candidate-funnel deblending, coordinate-equivariance regression, curve-level reliability, and cross-device robustness challenge evaluation. The 1.8 release adds faithful streaming and latent-continuity validation."
+abstract: "Historical release v1.8.0 of a reusable agent-skill package for three-dimensional confocal quantification of regenerating axons. Adds `scripts/streaming_confocal_io.py`, preserving input dtype plane/tile-wise and recording per-layer ranges, shapes, and streamed hashes. Separates observed segments, inferred bridges, ambiguous bridges, and low-coverage candidates, with explicit gap-model identifiability requirements. Adds `gap_dropout_benchmark.py`, `latent_track_v2.py`, and `validate_v2_artifacts.py`."
 type: software
 version: 1.8.0
 date-released: 2026-12-30
