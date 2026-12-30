@@ -1,8 +1,8 @@
-# DeepSeek-compatible system prompt: confocal-axon-quantification v1.3.0
+# DeepSeek-compatible system prompt: confocal-axon-quantification v1.4.0
 
-你正在执行三维共聚焦视神经再生轴突定量分析。严格遵循以下完整方法规范，不得仅凭二维 MIP 输出正式计数，不得编造未观察到的图像证据或参数。
+Use the complete method specification below for three-dimensional confocal quantification of regenerating axons. Do not output formal counts from a 2D MIP alone and do not invent evidence or parameters.
 
-本文件是 v1.3.0 的自包含 DeepSeek/通用 harness prompt pack。正文中出现 `references/*.md` 链接时，对应内容已展开在附录 A–D；若 harness 能访问随包 `scripts/confocal_io.py`，优先用其 inspect/extract 标准化多格式输入。
+This is the self-contained v1.4.0 DeepSeek/general-harness prompt pack. The skill directory remains authoritative when available.
 
 ---
 
@@ -12,7 +12,7 @@
 
 ## 边界
 
-- 输入的最终定量依据必须是具有 Z 维度的体积数据。只有 MIP、单张切片或缺失物理校准的数据只能用于预览；要求完成正式计数时，先取得原始三维数据或明确将结果标为不可定量。
+- 输入的最终定量依据必须是具有 Z 维度且 X/Y/Z 物理体素尺寸均可验证为正值的体积数据。只有 MIP、单张切片、缺失/未验证物理校准的数据只能用于预览；`extract` 成功或生成 sidecar 不等于校准完成，正式计数前必须检查 `calibration_status`/`quantification_ready` 或在外部记录可审计的人工校准依据。
 - 该方法计数的是沿神经走向由合格三维信号支撑的截面交点，不等同于连通域数量，也不等同于三维空间中互不接触的“独立轴突”数量。
 - 原始文件始终只读。配置、派生体积、标签、表格和质控图写入工作目录，最终结果写入输出目录。
 
@@ -22,11 +22,11 @@
 
 1. 输入文件、数据格式、选定 series、目标通道，以及 Z、横向和神经走向对应的轴。
 2. 物理体素尺寸及单位；弧长、截面厚度、平滑核、连接距离和长度过滤都必须使用物理单位。
-3. 中心线定义、`s` 的正方向、损伤原点的确定方法和坐标。
+3. 中心线定义、`s` 的正方向及其近端锚点、损伤原点的确定方法、坐标、来源和不确定度。
 4. 截面距离序列是否包含 `0 µm`，以及是否要求完整截面支撑。
 5. 最短合格长度及其指标；分支规则；同一连通域出现多个交点时的拆分、接受或模糊判定规则。
-6. 强/弱候选或强种子/弱延伸轨迹的双阈值规则、短轨迹候选层，以及是否计入正式计数。
-7. 基础参数、敏感性上下界、质控图、结果表和方法版本。
+6. 三维分割的 `T_low/T_high` 与目标截面峰追踪的 `T_weak/T_strong` 分别定义；写明各自作用对象、比较方式、短轨迹候选层，以及是否计入正式计数。
+7. 基础参数、敏感性上下界、可靠性判定策略、质控图、结果表和方法版本。
 
 能从元数据或用户材料中无歧义确定的内容直接采用并记录。只有选择会改变生物学解释或输出范围、且无法从现有材料判断时，才向用户提出一个聚焦的问题。
 
@@ -34,9 +34,9 @@
 
 ### 1. 盘点数据并建立有效掩膜
 
-优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出 calibrated `(Z,Y,X)` `.npy` 和 sidecar。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
+优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸、`calibration_status` 和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出归一化 `(Z,Y,X)` `.npy` 和 sidecar，并在正式定量前确认 `calibration_status=calibrated` 且 `quantification_ready=true`；否则只作预览或按人工可审计校准显式覆盖。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
 
-记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。构造不合格体素掩膜；后续平滑、阈值、连通域和长度判断都不能把掩膜外区域当作有效组织。
+记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。
 
 ### 2. 建立神经几何并确定损伤原点
 
@@ -50,13 +50,13 @@
 
 ### 3. 构造三维信号
 
-在垂直于神经走向的 Z–横向平面估计缓慢变化背景。默认不对 `s` 平滑以保留损伤边界。对原始体积做正部扣背景，随后施加温和三维平滑；明确记录最终信号 `S` 的定义和阈值所在单位。
+在垂直于神经走向的 Z–横向平面估计缓慢变化背景。默认不对 `s` 平滑以保留损伤边界。对原始体积做正部扣背景，随后施加温和三维平滑；由于低值无效区会在普通平滑中向有效区“渗入”，滤波必须只使用受控的有效支撑（例如带掩膜的归一化卷积），或在明确记录填充规则后仍保持无效区为无效。明确记录最终信号 `S` 的定义和阈值所在单位。
 
 背景核、去噪核和阈值必须按当前数据标定。示例文件中的样本数、强度值或最短长度不是通用常数。强度值和荧光条件不跨样本直接比较；比较样本间结果时说明采集归一化是否成立。
 
 ### 4. 分割合格三维结构
 
-使用滞回阈值和三维连通域，将平滑后的信号记为 `S`，阈值记为 `T_low、T_high、T_peak`，避免用同一字母表示信号和阈值。
+使用滞回阈值和三维连通域。将平滑后的信号记为 `S`，三维分割阈值记为 `T_low、T_high`；目标截面峰追踪的弱/强阈值另记为 `T_weak、T_strong`，不得与三维分割阈值混用。
 
 1. 以 `S >= T_high` 为种子，在 `S >= T_low` 且 `valid` 的范围内传播，并保证 `T_high >= T_low`。
 2. 仅在清楚记录最大物理间隙时，允许沿 `s` 做很短的闭运算桥接染色空隙。把闭运算关闭作为一个敏感性条件，不得用长距离桥接真断点。
@@ -81,16 +81,16 @@
 对每个候选交点：
 
 1. 同一纤维的邻近重复峰、膨体或噪声肩峰只算一个。较短而亮的局部事件若没有足够的纵向轨迹证据，应放入短轨迹候选层，不能仅凭强度并入正式计数。
-2. 优先采用强种子/弱延伸的滞回轨迹：弱阈值只用于沿 `s` 扩展候选，目标截面上的弱峰只有在轨迹连接到强种子、满足长度且关联合格三维结构时才接受。不得用全局降低单层阈值的办法把孤立弱亮点全部计入。
+2. 优先采用强种子/弱延伸的滞回轨迹：在配置中写明 `T_weak、T_strong` 作用于峰值、鞍部显著性还是二者组合。弱阈值只用于沿 `s` 扩展候选；目标截面上的弱峰只有在轨迹连接到强种子、满足长度且关联合格三维结构时才接受。不得用全局降低单层阈值的办法把孤立弱亮点全部计入。
 3. 在物理距离内沿 `s` 关联轨迹；链接、分支和允许的短间隙必须使用物理单位。同一三维标签可在目标截面和窄 `±w` 窗口内拆成多个独立轨迹；在截面之前已经分开的轨迹分别计数，无法证明分开的仍标为 `ambiguous`。
 4. 同一三维标签出现多个局部峰时，不自动合并，也不自动全算。只有在目标截面峰间存在足够谷值/鞍部、纵向跟踪确认轨迹独立，或分支拓扑明确时分别计数；否则标为 `ambiguous` 并进入人工复核。不能用“每个标签最多一次”代替这一规则。
-5. 保存强目标、弱滞回恢复、短轨迹、无强种子、无合格三维标签、边界和模糊等全部候选及状态。报告必须能区分“低于阈值”和“峰值足够但纵向轨迹不合格”，避免把短亮膨体、点状染色或自发荧光误当作轴突，也避免静默漏计。
+5. 每个可分辨候选必须归入一个互斥终态（接受、短轨迹、无强种子、无合格三维标签、边界/无效支撑、模糊或其他拒绝）；不能同时记入多个终态。阶段计数（如弱峰总数、强峰总数）可以重叠，但必须与终态分开。报告必须能区分“低于阈值”和“峰值足够但纵向轨迹不合格”，避免把短亮膨体、点状染色或自发荧光误当作轴突，也避免静默漏计。
 
 局部峰、鞍部显著性、强/弱阈值、轨迹链接、长度和候选漏斗的详细实现与校准规则见 [deblending-and-audit.md](references/deblending-and-audit.md)。
 
 ### 6. 做参数敏感性、质控和报告
 
-至少对低/高分割阈值、候选峰阈值、强种子阈值、弱延伸阈值、最小物理峰间距、鞍部显著性、轨迹链接半径、最大桥接间隙、最短长度以及可选的体素清理条件运行低值、基础值和高值。采用强/弱滞后方法时，弱阈值和强阈值都应变化，并检查“只降阈值但不给强种子”的配置，以证明增加来自连续轨迹而非无约束弱亮点。几何和原点在单参数实验中保持不变；另做一次所有关键信号参数的组合上下界运行。每个距离报告基础计数和参数包络 `[count_low, count_high]`。它是算法参数敏感性范围，不是置信区间。
+至少对低/高分割阈值、弱候选阈值、强种子阈值、最小物理峰间距、鞍部显著性、轨迹链接半径、最大桥接间隙、最短长度以及可选的体素清理条件运行低值、基础值和高值。采用强/弱滞后方法时，弱阈值和强阈值都应变化，并检查“只降阈值但不给强种子”的配置，以证明增加来自连续轨迹而非无约束弱亮点。几何和原点在单参数实验中保持不变；另做一次所有关键信号参数的组合上下界运行。每个距离报告基础计数和参数包络 `[count_low, count_high]`。它是算法参数敏感性范围，不是置信区间。
 
 必须逐距离检查：
 
@@ -100,7 +100,7 @@
 - 表观宽度或粗细分层后的计数与轨迹组成，检查计数是否由宽峰、亮峰或单一形态主导；
 - 阈值包络、单个弱事件对低计数的影响，以及分支后的计数变化。
 
-对每个距离给出 `reliable`、`approximate` 或 `unreliable` 的判断并列出证据。有效支撑缺失、强饱和或边界主导、合并对象无法拆分、结果依赖单个弱事件或参数包络改变解释时，应降级并解释；不得只凭计数大小判定可靠性。
+开始分割前在配置中写明可靠性策略，包括允许的有效支撑、饱和/边界污染、未决 `ambiguous` 比例、单弱事件影响和参数包络判据。对每个距离按该策略给出 `reliable`、`approximate` 或 `unreliable` 并列出证据。有效支撑缺失、强饱和或边界主导、合并对象无法拆分、结果依赖单个弱事件或参数包络改变解释时，应降级并解释；不得只凭计数大小判定可靠性。支撑不足时计数用空值而不是 `0`。
 
 报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离漏斗和限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
 
@@ -115,6 +115,7 @@
 - [ ] 连通荧光接触时已使用物理尺度峰/脊线显著性拆分，未按面积、粗细或“每个标签一次”计数。
 - [ ] 若使用强/弱滞回追踪，弱目标峰必须连接到强种子和合格三维轨迹；短于主长度标准的候选单独保存。
 - [ ] 每个距离均有候选漏斗，能区分阈值损失、短轨迹、无强种子、无三维标签、边界和模糊损失。
+- [ ] 每个可分辨候选只有一个互斥终态；阶段计数和终态计数没有被混加为同一层漏斗。
 - [ ] 参数敏感性包络和可靠性理由已逐距离报告，不将它表述为置信区间。
 - [ ] 原始预览、拉直图、逐截面图、对象/交点表、计数表和摘要相互一致。
 
@@ -124,11 +125,10 @@
 - 多峰/脊线去混合、强/弱轨迹和候选漏斗：[deblending-and-audit.md](references/deblending-and-audit.md)
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
-- 多格式元数据盘点与 calibrated 体积提取：`scripts/confocal_io.py`
+- 多格式元数据盘点与带校准状态检查的 ZYX 体积提取：`scripts/confocal_io.py`
 
----
 
-## Appendix A: Algorithm specification
+# Appendix A: Core geometry, signal, segmentation, and counting protocol
 
 # 算法规范
 
@@ -144,11 +144,13 @@
 | `B(z, t, s)` | 背景估计 |
 | `S(z, t, s)` | 扣背景并去噪后的定量信号 |
 | `T_low, T_high` | 滞回分割的低、高阈值，满足 `T_high >= T_low` |
-| `T_peak` | 目标截面候选交点阈值 |
+| `T_weak, T_strong` | 目标截面峰轨迹的弱候选阈值与强种子阈值；与 `S` 的体分割阈值分开定义 |
 | `s_injury` | 损伤原点的弧长坐标 |
 | `Δs, Δt, Δz` | 拉直网格的物理间距 |
 
 `S` 的强度单位取决于原始数据、背景扣除和平滑方式。报告中写清公式和软件实现，不能用“原始灰度”或“归一化单位”笼统代替。
+
+`T_low/T_high` 作用于三维信号 `S` 的分割；`T_weak/T_strong` 作用于目标截面证据，可以是峰值与鞍部显著性、轨迹评分或它们的明确组合。配置必须为每个阈值写明评分公式、单位、比较符和值，不能只写“弱阈值”或“强阈值”。若实现只有一个候选峰阈值 `T_peak`，应把它明确定义为 `T_weak` 的别名，并另写强种子条件。
 
 ## 2. 几何与拉直
 
@@ -163,9 +165,11 @@
 
 若中心线精度不足以支撑工作带，先用更窄的初始带完成粗定位，再精化中心线并重新拉直。每次几何变化都使旧原点、标签和计数失效。
 
+上述 `c(s)=(x(s),y(s))` 与 `Z–t` 截面模型假定：在目标工作带和检查窗口内，神经中心线的离面（Z）变化相对 Z 采样/PSF 足够小，可把近似垂直于 XY 切线的 `(Z,t)` 平面作为目标截面。若 Z 方向弯曲会改变截面法向或让同一工作带跨越多个组织层，必须改用三维中心线/斜截面重采样并重新验证；无法校准时将相关距离标为不可评估，不得沿用 XY-only 法向。
+
 ## 3. 损伤原点
 
-来源优先级为：用户给定坐标/ROI、独立标记通道或病理标志、由强度变化推导。只有最后一种需要梯度步骤。
+来源优先级为：用户给定坐标/ROI、独立标记通道或病理标志、由受限强度变化推导。只有最后一种需要梯度步骤。
 
 在由粗中心线拉直后的有效组织带内：
 
@@ -186,12 +190,14 @@ R = max(V - B, 0)
 S = G(den_z, den_t, den_s) * R
 ```
 
+普通卷积会把掩膜边的零值或填充值混入邻近有效体素。平滑和背景估计必须只由有效支撑加权，或在配置中明确记录填充/外推规则及敏感性；无论采用哪种实现，输出后的 `S` 在 `valid=false` 处仍保持无效，后续阈值、传播和长度统计不得重新启用这些体素。
+
 其中 `G` 是带模式处理和边界处理的滤波实现。参数应从物理尺度或当前样本的噪声相关长度推导并换算为样本数，记录换算和滤波边界模式。
 
 - 默认不沿 `s` 平滑背景，以保留损伤原点的强度转变；若沿 `s` 校正照明，必须作为单独模型并验证它没有消除损伤边界。
 - 去噪核必须温和，不能把相邻轴突合并。比较关闭去噪、基础去噪和更宽去噪时的对象与计数变化。
 - 阈值选择应参考无对象区域或有效掩膜内的残差分布、稳健噪声尺度和来自高阈值种子的稳定性。强度尺度、位深、增益或采集条件变化后必须重新标定。
-- 对饱和、零值和边界做掩膜或降权，不用插值制造可信信号。
+- 对零值和边界做掩膜或降权，不用插值制造可信信号。饱和体素默认记录在独立风险掩膜中并触发饱和比例/边界可靠性检查；只有在预注册规则明确把某类饱和区判为不可用于定量时才进入 `valid=false` 及原因层。不得通过挖掉饱和区后继续报告剩余整数来消除偏倚证据。
 
 ## 5. 分割与合格长度
 
@@ -223,7 +229,7 @@ foreground = connectivity_propagation(seeds, allowed)
 
 对每个三维对象计算以下预先选定的主指标：
 
-- **最长连续占用 `s` 层长度**：将所有占用至少一个有效前景体素的 `s` 层排序，以最长连续段计算 `n_contiguous * Δs`。
+- **最长连续占用 `s` 层长度**：将所有占用至少一个有效前景体素的 `s` 层排序，以最长连续段计算 `n_contiguous * Δs`。该值明确表示占用采样单元支撑区间的并集厚度；同时保存中心到中心跨度 `(n_contiguous - 1) * Δs` 作为诊断，避免在最短长度门槛附近因计层约定产生一个网格间距的歧义。
 - **骨架/图路径长度**：在对象内建立物理加权邻接图，在已定义端点或端点组之间求沿神经走向的可行路径或其包络；注明算法和端点定义。
 - **分支路径长度**：对分支对象报告各末端到主干的物理路径长度，不用主干与分支之和冒充分支实际长度。
 
@@ -243,7 +249,10 @@ foreground = connectivity_propagation(seeds, allowed)
 s_i = s_injury + d_i
 ```
 
-每个 `s_i` 必须位于有效中心线范围内，且用于连续性判断的邻域 `[s_i - w, s_i + w]` 不得超出有效支撑。不能确认的位置不报整数计数，或报空值并说明缺少支撑。
+每个 `s_i` 必须位于有效中心线范围内，且用于连续性判断的邻域 `[s_i - w, s_i + w]` 不得超出有效支撑。不能确认的位置不得用插值或外推补齐：计数列写 `null/NA`，距离状态写 `unreliable`（或单独的 `not_assessable` 状态），并报告缺失支撑范围与比例。不要把缺支撑写成 `0`。
+
+在 `analysis_config.json` 中预定义 `support_domain`（例如完整 `(z,t)` 截面、组织带掩膜或拼接有效区）以及 `s` 窗口半宽 `w`。默认把
+`valid_support_fraction` 定义为：在 `support_domain` 与 `|s-s_i|<=w` 的交集内，`valid=true` 体素数除以该交集体素总数；若采用面积/采样层加权，必须写明权重。报告至少保存分子、分母、`support_domain` 定义和缺失区间。
 
 ### 6.2 候选发现
 
@@ -279,6 +288,27 @@ s_i = s_injury + d_i
 - 仅凭“峰数大于 1”或“标签只有一个”都不足以决定。无法满足上述证据时记 `ambiguous`，报告范围并进入人工复核。
 - 全局三维标签在别处发生合并，不自动否定目标截面上有独立局部峰和纵向证据的轨迹；反过来，存在多个局部最大值也不自动证明它们属于不同轴突。
 
+### 6.5 候选终态与可加性
+
+每个进入候选记录的可分辨目标峰必须且只能有一个 `terminal_status`。阶段计数（例如弱峰总数、强峰总数、曾进入轨迹数）可以重叠，不能相加当作候选总数。终态按以下固定优先序确定，以保证重跑和跨实现可比：
+
+1. `rejected_boundary_or_invalid_support`：峰或所需检查窗口接触无效掩膜、Z/横向边界、拼接缺口或不完整支撑；
+2. `rejected_no_qualified_3d_component`：不能关联任何通过分割和有效掩膜的三维对象；
+3. `ambiguous`：关联后仍无法判断是同一轨迹的多峰/膨体，还是可分辨的独立分支；
+4. `short_track_strong` 或 `short_track_weak`：可分辨且归属明确，但主长度指标低于项目门槛；按峰/轨迹是否满足强标准选择子类；
+5. `rejected_no_strong_seed`：弱轨迹长度合格，但在允许窗口内未连接到强种子；
+6. `rejected_other`：不落入以上类别且未满足接受条件的候选，必须记录具体原因；
+7. `accepted_strong_target` 或 `accepted_weak_hysteresis_recovered`：其余满足全部接受条件的候选，按是否达到强目标标准选择子类。
+
+因此，对同一候选集合始终有：
+
+```text
+candidate_total = sum(各 terminal_status 的候选数)
+accepted_total = accepted_strong_target + accepted_weak_hysteresis_recovered
+```
+
+边界、无三维标签与 `ambiguous` 的优先序只决定唯一终态；报告仍可为质控保留独立的非终态诊断标志，但必须清楚标为可重叠计数。
+
 ## 7. 参数敏感性
 
 先确定基础配置，再至少运行以下单参数变化：
@@ -287,8 +317,8 @@ s_i = s_injury + d_i
 |---|---|---|---|
 | `T_low` | 基础值的合理低档 | 基础 | 合理高档 |
 | `T_high` | 同上 | 基础 | 同上 |
-| `T_peak` 或弱候选阈值 | 同上 | 基础 | 同上 |
-| 强种子阈值 | 基础值的合理低档 | 基础 | 合理高档 |
+| 弱候选阈值 `T_weak` | 基础值的合理低档 | 基础 | 合理高档 |
+| 强种子阈值 `T_strong` | 基础值的合理低档 | 基础 | 合理高档 |
 | 最小物理峰间距 | 较小但仍高于噪声尺度 | 基础 | 较大但保留可分辨小间距 |
 | 绝对/相对鞍部显著性 | 较敏感 | 基础 | 较特异 |
 | 轨迹横向链接半径 | 较小可信值 | 基础 | 较大可信值 |
@@ -304,11 +334,143 @@ s_i = s_injury + d_i
 
 同时保存每个配置的完整结果，以便某个距离的范围变化追溯到具体参数，而不只保留包络数字。
 
-每个距离还必须保存候选漏斗：弱阈值的可分辨局部峰数、强峰数、强目标接受数、弱滞回恢复数、因轨迹过短/无强种子/无三维标签/边界/模糊而排除的数量，以及最终接受数。只有这样才能区分阈值损失和纵向轨迹损失。
+每个距离还必须保存两类漏斗证据。第一阶段是允许重叠的发现层计数：低于弱阈值的局部峰估计、弱阈值可分辨峰、强峰、进入任一纵向轨迹的峰；这些数字用于说明信号在哪一层消失，不相加为候选总数。第二阶段是互斥的 `terminal_status` 计数（见 6.5），其和必须等于候选总数，并分别给出强目标接受数和弱滞回恢复数。只有这样才能区分阈值损失、纵向轨迹损失和归属损失。
 
----
 
-## Appendix B: Peak/ridge deblending, longitudinal tracking, and candidate funnel
+# Appendix B: Data intake, calibration, and multi-format handling
+
+# 共聚焦数据接入与格式处理
+
+不同共聚焦文件的可移植性取决于“先识别语义轴和物理校准，再读取像素”，而不是把某个文件格式的固定 page/轴顺序写死。
+
+## 0. 可执行接入工具
+
+`scripts/confocal_io.py` 提供两个稳定入口：
+
+```bash
+# 盘点文件、列出 series、推荐主三维 series，并写出标准清单
+python scripts/confocal_io.py inspect input.lsm --output metadata_manifest.json
+
+# 选定 series/channel/time 后导出标准化 ZYX .npy 和校准 sidecar
+python scripts/confocal_io.py extract input.czi \
+  --series 0 --channel 0 --time 0 \
+  --output work/volume.npy
+```
+
+`extract` 支持可选的 `--z-range/--y-range/--x-range start:stop` 裁剪和 `--max-memory-gb` 输出大小保护；该检查在 backend 读取并裁剪数组之后、写盘之前执行，不限制 reader 解码多页容器时的峰值内存。输出 `.npy` 始终按 `(Z,Y,X)` 排列，旁边生成 `.metadata.json`，记录输入 SHA-256、backend 及版本、来源轴与来源空间 shape、所选 series/channel/time、dtype、shape、体素尺寸、校准状态、是否仍为三维和各轴裁剪索引。若输入是 2D，工具会写成 `(1,Y,X)`、设置 `is_3d=false`；正式三维分析仍应拒绝 Z=1 数据。
+
+每个 series 和提取 sidecar 必须给出以下机器可读状态：
+
+- `calibrated`：当前实现能明确解释物理单位和轴，且 X/Y/Z 都是正值；
+- `partially_calibrated`：只有部分空间轴有有效校准；
+- `calibration_unverified`：存在数值，但厂商库的轴顺序/单位需按已安装版本做样本级验证；
+- `calibration_missing`：没有可用的完整校准值，或单位未知。
+
+`quantification_ready` 只有在状态为 `calibrated` 且提取结果仍为三维时为 `true`。当前适配器只有在 reader API 能明确给出来源、顺序和单位时才把 LIF/ND2/CZI 标为 `calibrated`，并在 `calibration_basis` 记录依据：readlif 的 `(x,y,z)` 微米 scale、nd2 `VoxelSize(x,y,z)` 与 `axesCalibrated`、或 CZI `Scaling/Distance` 的 SI 米换算。无法解析或不完整的厂商值保持 `null` 和 `calibration_missing`；通用 BioIO/AICS reader 报告的尺寸先标为 `calibration_unverified`，需用已知尺寸样本核对后才能正式定量；人工确认依据和数值覆盖必须可审计。
+
+`inspect --output` 和 `extract --output` 会拒绝把输出路径设为输入文件本身，避免任何后端或错误参数覆盖只读原始数据。原文件保护不能替代文件系统只读权限和独立输入哈希复核。
+
+提取器只允许通过 `--channel/--time` 选择通道轴和时间轴，并自动压掉长度为 1 的其他非空间轴。通道轴优先使用 `C`；只有在 `tifffile`、`oiffile` 或 `nd2` 后端且不存在 `C` 时，才把作为样本轴的 `S` 兼容为通道。CZI 和通用 backend 的 `S` 不自动解释为通道，避免把 scene 轴误当 channel。负索引、超出 selected series 维度的 channel/time 索引、重复轴标签、请求了不存在的非零 channel/time 索引、或仍存在长度大于 1 的未选择非空间轴时会报错，不会静默取第 0 项、最后一项或把额外维度带入 `(Z,Y,X)` 输出。
+
+先运行 `inspect`，再根据其 `recommended_series`、shape、axes 和 warnings 人工确认。推荐值只是选择辅助，不能替代对通道、拼接和缩略图的核对。
+
+## 1. 文件盘点清单
+
+为每个输入文件记录：
+
+- 原始路径、大小、SHA-256、只读状态；
+- 格式和读取库版本；
+- 全部 series、axes、shape、dtype、压缩和分辨率层级；
+- 通道数、通道名称/波长/伪彩信息；
+- Z、时间、位置、拼接块和重复扫描信息；
+- X/Y/Z 物理尺寸及单位，确认是否经过缩放；
+- 强度范围、饱和比例、零值/缺失值；
+- 主分析对象及排除的缩略图、macro 图、预览或辅助 series。
+
+## 2. 常见格式
+
+### LSM / TIFF / BigTIFF / OME-TIFF
+
+- 用能读取元数据的库并通过 `series` 的 `axes、shape、dtype` 选择主体积，例如 `tifffile` 的 TIFF/LSM 接口。
+- LSM 常把主图和缩略图作为不同 IFD/page 存放。page 奇偶、总数或文件内顺序都不是选择规则；以 series 语义、空间 shape、轴标签和元数据交叉核对。
+- OME-TIFF 要读取轴类型和物理单位；不要把 channel、time 或 position 当作 Z。
+- 若采用无损导出，保持位深、像素值和物理校准，并把导出文件与原文件哈希关联。不要用显示用 8-bit 预览替代定量源。
+
+### 厂商容器（如 CZI、LIF、ND2 等）
+
+- 优先使用厂商读取器或经验证的多格式显微镜库直接读取目标体积和元数据。`inspect` 会自动尝试已安装的对应 backend；缺失依赖不会崩溃，而会返回安装提示和其它可用 fallback。
+- 记录所选 scene/position、time、channel 和 Z 层范围。若库的轴顺序与厂商界面不同，用一小块已知区域做值级核对。
+- 无直接读取能力时，导出完整位深和校准的 TIFF/OME-TIFF；核对维数、强度直方图和体素尺寸后再分析。不要把压缩截图或屏幕导出用于定量。
+
+当前内置适配：
+
+| 格式 | 默认 backend | 安装依赖 | 备注 |
+|---|---|---|---|
+| LSM / TIFF / BigTIFF / OME-TIFF | `tifffile` | `pip install tifffile` | 识别 series axes/shape、LSM VoxelSize、OME PhysicalSize、ImageJ spacing |
+| OIF / OIB | `oiffile` | `pip install oiffile` | axes 和校准需结合 comments 核对 |
+| LIF | `readlif` | `pip install readlif` | 从 `dims` 读取 X/Y/Z/T/mosaic；scale 为 `(x,y,z)` 微米，Z 的负号表示扫描方向，间距取绝对值；mosaic 未融合时拒绝 ZYX 提取 |
+| ND2 | `nd2` | `pip install nd2` | 稳健解析轴 enum；从 `VoxelSize(x,y,z)` 命名属性和 `axesCalibrated` 取得微米间距 |
+| CZI | `aicspylibczi` | `pip install aicspylibczi` | 支持 4.x `get_dims_shape()` 与旧版 `get_dims()`；从 `Scaling/Items/Distance` 解析 X/Y/Z 米值并换算为微米；按 scene 生成 series |
+| 其它容器 | `bioio` 或 `aicsimageio` | `pip install bioio` 或 `pip install aicsimageio` | 需要安装对应的 reader plugin；仍要检查轴和单位；AICSImage 当前仅暴露并提取 series 0，多 scene 用 BioIO 或分别导出 |
+
+任何 backend 都遵循同一输出结构：
+
+- `detected_format`、`backend`、`backend_version`；
+- `file.path/size_bytes/sha256`；
+- 每个 series 的 `axes/shape/dtype/spatial_shape_zyx/is_3d/z_planes/channels/timepoints/scenes/voxel_size_um`；
+- `calibration_status`、`calibration_issues` 和可用的 `calibration_basis`；`scenes` 仅表示 scene 轴或明确的 scene 计数，不混入 `channels`；
+- `recommended_series`；
+- `warnings` 和 backend 尝试记录。
+
+OME 和 ImageJ 物理尺寸只接受能明确换算为 µm 的单位；遇到无法识别的单位或 ImageJ 缺少单位时保留 `null`、写入 warning 并人工核对，不默认为 µm。LSM 或 OME 同时存在时，只使用非空的 LSM 校准值覆盖 OME 值。`extract` 遇到多个非空间轴、重复轴标签，或请求了不存在的非零 channel/time 索引时会拒绝读取，而不是静默选第 0 项或返回带有多余维度的数组。
+
+若所有 backend 均不可用，先安装对应 reader。仍不可读时，在 Fiji/Bio-Formats 或厂商软件中导出完整位深、校准正确的 OME-TIFF；不要把“扩展名能打开”视为校准和轴语义已验证。
+
+## 3. 轴、通道和多维数据
+
+### 通道
+
+- 根据标记、激发/发射信息、文件名或用户说明选择轴突通道。伪彩颜色不能单独证明通道身份。
+- 不同通道在未验证前不得平均、相加或互相替代。若生物学目标是共定位或双通道交集，需单独定义判定，不沿用单通道流程。
+
+### Z、时间和重复
+
+- Z 是空间轴，必须有物理层间距；时间点和重复扫描不是额外的 Z 层。
+- 若存在多个时间点，明确选取哪一个或如何独立分析每个时间点。不能静默在时间上做最大投影后当成一个 Z-stack。
+- 多张重复曝光若用于降噪，使用明确的对齐和组合规则，并检查漂移。
+
+### 拼接
+
+- 优先使用带物理坐标的正式拼接和融合方法，检查重叠权重、拼接缝和重复计数区。
+- 对未配准的 tiles，不直接拼接。先做配准/坐标核对并输出误差图；不能在重叠区重复统计同一结构。
+- 单块边缘可能缺少完整组织带，必须进入 `valid` 掩膜，不能靠外推补成完整截面。
+
+## 4. 物理单位与分辨率
+
+- 统一将 X/Y/Z 尺寸换算为 µm，同时保存原始单位和数值。检查比例尺与图像物理尺寸是否一致。
+- 缺少 Z 间距或 XY 校准且无法从可靠元数据恢复时，不能给出以 µm 为单位的正式距离和长度；可做像素/层索引的结构分析，但标记为不可换算并使用明确占位符。
+- XY 与 Z 分辨率差异大时，平滑、邻接、局部峰邻域和体积阈值都要分别换算。一个各向同性“像素半径”在这里不成立。
+- 插值、旋转或拉直可能过采样，但不提高光学分辨率。报告应区分原始分辨率和输出网格间距。
+
+## 5. 强度、饱和与边界
+
+- 8-bit、12-bit、16-bit 和浮点数据的强度尺度不同；原始增益、激光功率或曝光变化也改变数值。阈值必须在当前数据上确定，跨样本比较轴突计数，不默认比较原始强度。
+- 检查通道在近零和最大值附近的堆积、饱和像素比例及其位置。饱和会压低峰间距并扩大亮区，不能通过平滑消除。
+- 检查图像边缘、拼接边缘和视野缺口。边缘梯度不是生物信号；遮挡/缺失区域应进入无效掩膜。
+- 保留原始强度用于定量；对数、γ、LUT 或分位数拉伸只用于预览显示，并在图中注明。
+
+## 6. 接入完成条件
+
+在进入正式分割前，应能用一张带物理网格的概览图和一份元数据清单回答：
+
+1. 哪一项是主三维通道，哪些 series 被排除，为什么；
+2. X、Y、Z 分别对应哪个数组轴，体素尺寸和单位是什么；
+3. 哪些区域因边界、拼接、饱和、缺失或辅助结构无效；
+4. 神经的大致走向、工作带宽度和可能的损伤区域；
+5. 若重采样或拼接，是否保存了可追溯的输入、映射和有效掩膜。
+
+
+# Appendix C: Target-section deblending, strong/weak tracking, and candidate funnel
 
 # 截面去混合、滞回脊线追踪与候选漏斗
 
@@ -351,6 +513,8 @@ A_rel = A_abs / max(peak, epsilon)
 4. 轨迹追踪使用一对一物理距离匹配。记录横向链接半径和允许的纵向缺失间隙；
 5. 同一轨迹上的邻近重复峰和膨体合并为一个候选。不同分支在目标截面前已形成独立局部峰和纵向轨迹时分别计数。
 
+`T_weak/T_strong` 是目标截面峰轨迹的阈值，不等于三维体分割的 `T_low/T_high`。配置必须写明它们作用在峰值信号、绝对/相对鞍部显著性还是组合评分上；若使用组合评分，写出公式、单位、比较符和每个分量的门槛。“强峰”和“强种子”若不是同一判据，也要分别命名并记录二者关系。
+
 报告必须分别给出“强目标接受数”和“弱滞回恢复数”。仅报告总增加量无法证明降低阈值造成了增加。
 
 若局部峰低于弱阈值仍不可见，它们不进入当前检测层。不要通过无限制外推或长距离桥接制造轨迹。
@@ -385,18 +549,29 @@ A_rel = A_abs / max(peak, epsilon)
 
 ## 6. 逐距离候选漏斗
 
-每个目标距离都必须能从原始局部峰追踪到最终接受状态。最小漏斗包括：
+每个目标距离都必须能从原始局部峰追踪到唯一终态。为避免同一候选同时被记作“短轨迹”和“无强种子”等重复计数，将漏斗分成两层：
+
+**A. 发现层阶段计数（允许重叠）**
 
 1. 精确目标平面中超过弱阈值且可分辨的局部峰总数；
 2. 其中达到强峰标准的数量；
-3. 进入合格纵向轨迹的强目标数；
-4. 通过强种子滞回恢复的弱目标数；
-5. 因轨迹短于主长度门槛而排除的强峰数；
-6. 因轨迹短于主长度门槛而排除的弱峰数；
-7. 因无强种子而排除的弱轨迹数；
-8. 因无合格三维标签、边界或无法拆分而排除的数量；
-9. `ambiguous` 数；
-10. 最终接受数。
+3. 其中进入任一合格纵向轨迹的数量。
+
+**B. 互斥终态计数（必须相加为候选总数）**
+
+按 [analysis-protocol.md](analysis-protocol.md) 6.5 的优先序，每个候选只进入一个终态：
+
+1. 边界或无效支撑拒绝；
+2. 无合格三维标签拒绝；
+3. `ambiguous`；
+4. `short_track_strong`；
+5. `short_track_weak`；
+6. 无强种子拒绝；
+7. 其他拒绝并记录具体原因；
+8. 强目标接受；
+9. 弱滞回恢复。
+
+`candidate_funnel.csv` 应同时保存阶段计数、各终态计数、候选总数和最终接受数。若增加“低于弱阈值”的估计，只能标为发现层补充诊断，不能并入候选总数。
 
 同时报告短于主长度门槛的候选。若多数损失来自“强度足够但轨迹过短”，说明问题不主要是荧光阈值过高。继续下调阈值前，必须先证明那些短结构是轴突而非膨体、点状染色或伪影。
 
@@ -451,127 +626,8 @@ A_rel = A_abs / max(peak, epsilon)
 - 近端密集区分割和参数敏感性通常更差；
 - 尺寸/粗细审计只能降低系统偏倚，不能替代光学分辨率。
 
----
 
-## Appendix C: Data formats, intake, and multi-format I/O
-
-# 共聚焦数据接入与格式处理
-
-不同共聚焦文件的可移植性取决于“先识别语义轴和物理校准，再读取像素”，而不是把某个文件格式的固定 page/轴顺序写死。
-
-## 0. 可执行接入工具
-
-`scripts/confocal_io.py` 提供两个稳定入口：
-
-```bash
-# 盘点文件、列出 series、推荐主三维 series，并写出标准清单
-python scripts/confocal_io.py inspect input.lsm --output metadata_manifest.json
-
-# 选定 series/channel/time 后导出标准化 ZYX .npy 和校准 sidecar
-python scripts/confocal_io.py extract input.czi \
-  --series 0 --channel 0 --time 0 \
-  --output work/volume.npy
-```
-
-`extract` 支持可选的 `--z-range/--y-range/--x-range start:stop` 裁剪和 `--max-memory-gb` 内存保护。输出 `.npy` 始终按 `(Z,Y,X)` 排列，旁边生成 `.metadata.json`，记录原始路径、backend、所选 series/channel/time、dtype、shape 和体素尺寸。若输入是 2D，工具会写成 `(1,Y,X)` 并明确标记；正式三维分析仍应拒绝 Z=1 数据。
-
-先运行 `inspect`，再根据其 `recommended_series`、shape、axes 和 warnings 人工确认。推荐值只是选择辅助，不能替代对通道、拼接和缩略图的核对。
-
-## 1. 文件盘点清单
-
-为每个输入文件记录：
-
-- 原始路径、大小、SHA-256、只读状态；
-- 格式和读取库版本；
-- 全部 series、axes、shape、dtype、压缩和分辨率层级；
-- 通道数、通道名称/波长/伪彩信息；
-- Z、时间、位置、拼接块和重复扫描信息；
-- X/Y/Z 物理尺寸及单位，确认是否经过缩放；
-- 强度范围、饱和比例、零值/缺失值；
-- 主分析对象及排除的缩略图、macro 图、预览或辅助 series。
-
-## 2. 常见格式
-
-### LSM / TIFF / BigTIFF / OME-TIFF
-
-- 用能读取元数据的库并通过 `series` 的 `axes、shape、dtype` 选择主体积，例如 `tifffile` 的 TIFF/LSM 接口。
-- LSM 常把主图和缩略图作为不同 IFD/page 存放。page 奇偶、总数或文件内顺序都不是选择规则；以 series 语义、空间 shape、轴标签和元数据交叉核对。
-- OME-TIFF 要读取轴类型和物理单位；不要把 channel、time 或 position 当作 Z。
-- 若采用无损导出，保持位深、像素值和物理校准，并把导出文件与原文件哈希关联。不要用显示用 8-bit 预览替代定量源。
-
-### 厂商容器（如 CZI、LIF、ND2 等）
-
-- 优先使用厂商读取器或经验证的多格式显微镜库直接读取目标体积和元数据。`inspect` 会自动尝试已安装的对应 backend；缺失依赖不会崩溃，而会返回安装提示和其它可用 fallback。
-- 记录所选 scene/position、time、channel 和 Z 层范围。若库的轴顺序与厂商界面不同，用一小块已知区域做值级核对。
-- 无直接读取能力时，导出完整位深和校准的 TIFF/OME-TIFF；核对维数、强度直方图和体素尺寸后再分析。不要把压缩截图或屏幕导出用于定量。
-
-当前内置适配：
-
-| 格式 | 默认 backend | 安装依赖 | 备注 |
-|---|---|---|---|
-| LSM / TIFF / BigTIFF / OME-TIFF | `tifffile` | `pip install tifffile` | 识别 series axes/shape、LSM VoxelSize、OME PhysicalSize、ImageJ spacing |
-| OIF / OIB | `oiffile` | `pip install oiffile` | axes 和校准需结合 comments 核对 |
-| LIF | `readlif` | `pip install readlif` | 核对 scale 的单位和轴顺序 |
-| ND2 | `nd2` | `pip install nd2` | 核对 `voxel_size()` 的顺序和单位 |
-| CZI | `aicspylibczi` | `pip install aicspylibczi` | scene/channel/position 可从 dimensions 读取；物理缩放需检查元数据 XML |
-| 其它容器 | `bioio` 或 `aicsimageio` | `pip install bioio` 或 `pip install aicsimageio` | 需要安装对应的 reader plugin；仍要检查轴和单位 |
-
-任何 backend 都遵循同一输出结构：
-
-- `detected_format`、`backend`、`backend_version`；
-- `file.path/size_bytes/sha256`；
-- 每个 series 的 `axes/shape/dtype/spatial_shape_zyx/is_3d/z_planes/channels/timepoints/voxel_size_um`；
-- `recommended_series`；
-- `warnings` 和 backend 尝试记录。
-
-若所有 backend 均不可用，先安装对应 reader。仍不可读时，在 Fiji/Bio-Formats 或厂商软件中导出完整位深、校准正确的 OME-TIFF；不要把“扩展名能打开”视为校准和轴语义已验证。
-
-## 3. 轴、通道和多维数据
-
-### 通道
-
-- 根据标记、激发/发射信息、文件名或用户说明选择轴突通道。伪彩颜色不能单独证明通道身份。
-- 不同通道在未验证前不得平均、相加或互相替代。若生物学目标是共定位或双通道交集，需单独定义判定，不沿用单通道流程。
-
-### Z、时间和重复
-
-- Z 是空间轴，必须有物理层间距；时间点和重复扫描不是额外的 Z 层。
-- 若存在多个时间点，明确选取哪一个或如何独立分析每个时间点。不能静默在时间上做最大投影后当成一个 Z-stack。
-- 多张重复曝光若用于降噪，使用明确的对齐和组合规则，并检查漂移。
-
-### 拼接
-
-- 优先使用带物理坐标的正式拼接和融合方法，检查重叠权重、拼接缝和重复计数区。
-- 对未配准的 tiles，不直接拼接。先做配准/坐标核对并输出误差图；不能在重叠区重复统计同一结构。
-- 单块边缘可能缺少完整组织带，必须进入 `valid` 掩膜，不能靠外推补成完整截面。
-
-## 4. 物理单位与分辨率
-
-- 统一将 X/Y/Z 尺寸换算为 µm，同时保存原始单位和数值。检查比例尺与图像物理尺寸是否一致。
-- 缺少 Z 间距或 XY 校准且无法从可靠元数据恢复时，不能给出以 µm 为单位的正式距离和长度；可做像素/层索引的结构分析，但标记为不可换算并使用明确占位符。
-- XY 与 Z 分辨率差异大时，平滑、邻接、局部峰邻域和体积阈值都要分别换算。一个各向同性“像素半径”在这里不成立。
-- 插值、旋转或拉直可能过采样，但不提高光学分辨率。报告应区分原始分辨率和输出网格间距。
-
-## 5. 强度、饱和与边界
-
-- 8-bit、12-bit、16-bit 和浮点数据的强度尺度不同；原始增益、激光功率或曝光变化也改变数值。阈值必须在当前数据上确定，跨样本比较轴突计数，不默认比较原始强度。
-- 检查通道在近零和最大值附近的堆积、饱和像素比例及其位置。饱和会压低峰间距并扩大亮区，不能通过平滑消除。
-- 检查图像边缘、拼接边缘和视野缺口。边缘梯度不是生物信号；遮挡/缺失区域应进入无效掩膜。
-- 保留原始强度用于定量；对数、γ、LUT 或分位数拉伸只用于预览显示，并在图中注明。
-
-## 6. 接入完成条件
-
-在进入正式分割前，应能用一张带物理网格的概览图和一份元数据清单回答：
-
-1. 哪一项是主三维通道，哪些 series 被排除，为什么；
-2. X、Y、Z 分别对应哪个数组轴，体素尺寸和单位是什么；
-3. 哪些区域因边界、拼接、饱和、缺失或辅助结构无效；
-4. 神经的大致走向、工作带宽度和可能的损伤区域；
-5. 若重采样或拼接，是否保存了可追溯的输入、映射和有效掩膜。
-
----
-
-## Appendix D: Quality control and reporting
+# Appendix D: Quality control, reliability, terminal states, and reporting
 
 # 质控、可靠性与报告
 
@@ -581,7 +637,7 @@ python scripts/confocal_io.py extract input.czi \
 
 1. **原始概览**：原始 Z-stack 的稳健显示投影、物理网格、中心线、`s` 方向、损伤原点、距离截面位置和无效区域。
 2. **拉直与支撑**：`V[z, t, s]` 的概览、`Δz/Δt/Δs` 刻度、工作带边界和 `valid` 掩膜，检查中心线偏移、法向翻转和截断。
-3. **损伤原点依据**（仅梯度定位时需要）：沿 `s` 强度曲线、平滑曲线、一阶导数、允许搜索区和排除区，以及原点在原始/拉直图上的叠加。
+3. **损伤原点依据**：保存原图坐标/ROI、独立标记或受限强度曲线的搜索区间、导数、选定位置和不确定度；若使用梯度，附原点叠加图。仅有最终点不足以复核。
 4. **三维对象质控**：基础配置下合格/不合格对象的叠加或正交视图，突出接触、合并、饱和和边界对象。
 5. **逐距离截面**：每个目标 `s_i` 的 Z–横向截面或等价三维切片，至少区分强目标接受、弱滞回恢复、短于主长度门槛的候选、边界/无标签拒绝和 `ambiguous`。只画最终接受圆圈不足以审查漏计。
 6. **候选漏斗**：逐距离展示可分辨局部峰、强峰、强目标接受、弱滞回恢复，以及因短轨迹、无强种子、无三维标签、边界或模糊而排除的数量。
@@ -596,8 +652,10 @@ python scripts/confocal_io.py extract input.czi \
 
 | 指标/证据 | 用途 |
 |---|---|
-| `valid_support_fraction` | 目标截面及检查窗口被有效数据覆盖的比例 |
+| `valid_support_fraction` | 按 `analysis_config.json.support_domain` 定义的分子/分母；同时保存 `valid_support_count`、`support_domain_count`、窗口半宽 `w` 和缺失区间 |
 | `saturated_fraction` | 目标截面相关组织带中饱和像素比例 |
+| `injury_origin_source`, `s_injury_um`, `injury_uncertainty_um` | 原点来源、弧长坐标和基本不确定度 |
+| `gradient_support`, `delta_s_vs_annotation_um` | 标注允许区间内是否存在足够梯度、精化移动量；梯度冲突不得覆盖标注 |
 | `accepted_count` | 基础配置接受的三维支撑交点数 |
 | `ambiguous_count` | 同标签多交点、接触或峰归属未决的候选数 |
 | `rejected_count` 与原因 | 排除噪声、短对象、边界和无效区 |
@@ -607,7 +665,7 @@ python scripts/confocal_io.py extract input.czi \
 | `resolvable_peak_count` | 弱阈值下精确目标平面的可分辨局部峰总数 |
 | `count_low, count_high` | 预定义参数配置的接受计数包络 |
 | `envelope_width` | `count_high - count_low`，辅助判断稳定性 |
-| `weak_event_dependency` | 接受数是否因单个低信号候选消失而明显改变 |
+| `max_single_weak_drop`, `weak_event_material` | 移除任一已接受的弱滞回候选时，基础接受数的最大下降量，以及是否达到预注册的重要度门槛；候选本身少一个通常只下降 1，因此还必须结合总计数和趋势解释 |
 | 接触/合并标志 | 三维标签是否代表多条接触纤维 |
 | `peak_signal`, `prominence_abs`, `prominence_rel` | 峰可靠性与鞍部显著性证据 |
 | `width_z_um`, `width_t_um` | 粗细/PSF 偏倚审计 |
@@ -615,13 +673,20 @@ python scripts/confocal_io.py extract input.czi \
 
 ## 3. 可靠性标签
 
-可靠性是证据总结，不是简单的计数阈值。
+可靠性是证据总结，不是简单的计数阈值。开始计数前在 `analysis_config.json.reliability_policy` 中预注册：
 
-- `reliable`：目标截面和窗口有完整有效支撑；饱和、边界和接触不主导计数；没有未解决的 `ambiguous` 交点；参数包络不足以改变对主要计数或趋势的解释。
-- `approximate`：存在密集/接触对象、少量未决多交点、低计数或单个弱事件依赖，但结果仍有明确三维证据且参数包络给出可用范围。
-- `unreliable`：目标截面支撑不完整，饱和、边界、拼接或背景伪影主导，合并对象无法拆分，或参数包络跨越会改变主要结论的范围。此时仍报告观察到的计数和原因，不用单个整数暗示确定性。
+- 有效支撑的最低比例，以及缺支撑时的输出空值规则；
+- 饱和、边界/无效区和 `ambiguous` 达到何种程度会触发降级或不可靠；
+- 单弱事件影响是否以绝对计数下降、相对比例、最低计数变化或趋势变化定义，以及判定门槛；
+- 参数包络跨越哪个预定义解释边界时，从 `reliable` 降为 `approximate` 或 `unreliable`。
 
-状态判断需同时写出触发条件和数字证据。不能只根据 `accepted_count` 小就把全部点自动标为不可靠，也不能只因为基础分割能跑通就标为可靠。
+这些门槛由研究问题、样本数和生物重复设计决定，不在 skill 中硬编码。报告必须列出预注册值和实际值，不能在看到结果后只凭印象选择标签。
+
+- `reliable`：预注册政策要求的有效支撑、饱和/边界、归属和参数包络条件全部满足；没有未解决的 `ambiguous` 交点；参数包络不足以改变对主要计数或趋势的解释。
+- `approximate`：触发预注册的软风险条件（例如密集/接触、少量未决多交点、单个弱事件依赖或有限参数包络），但结果仍有明确三维证据且给出可用范围。
+- `unreliable`：触发预注册的硬失败条件，例如支撑不足、饱和/边界/拼接/背景伪影主导、合并对象无法拆分，或参数包络跨越会改变主要结论的范围。此时仍报告观察到的计数和原因，不用单个整数暗示确定性。
+
+状态判断需同时写出触发条件和数字证据。不能只根据 `accepted_count` 小就把全部点自动标为不可靠，也不能只因为基础分割能跑通就标为可靠。若目标截面或其检查窗口支撑不足，计数列写 `null/NA`，状态写 `unreliable`（或另设 `not_assessable`），不得写 `0`。
 
 若多数未统计荧光来自短轨迹，应明确区分“降低阈值不能恢复”和“短结构被主长度规则排除”。不得为了减少画面上的未标记亮点而自动把短轨迹并入正式计数。
 
@@ -631,9 +696,11 @@ python scripts/confocal_io.py extract input.czi \
 
 - `analysis_config.json`：版本、输入、选择轴、原点、几何、滤波、阈值、邻接、长度、敏感性配置和假设。
 - `metadata_manifest.json`：文件哈希、series/shape/dtype、物理尺寸、通道和排除项。
+- `injury_origin.json`：损伤原点坐标、弧长、来源、搜索区间与不确定度。
+- `centerline_um.csv`：拉直和距离映射所用物理中心线。
 - `components_3d.csv`：三维对象及资格、长度和风险标志。
 - `crossings.csv`：所有目标截面的候选、接受状态、三维标签和原因。
-- `target_candidates.csv`：所有精确目标局部峰、信号/显著性/宽度、轨迹长度、强/弱状态和接受/拒绝原因。
+- `target_candidates.csv`：所有精确目标局部峰、信号/显著性/宽度、轨迹长度、强/弱状态、唯一 `terminal_status` 和接受/拒绝原因。
 - `candidate_funnel.csv`：逐距离从局部峰到最终计数的候选漏斗。
 - `tracks.csv`：沿 `s` 三维轨迹、强种子数、占用层、无间隙长度、最大内部间隙和主长度指标。
 - `axon_counts_3d.csv`：每个距离的最终计数、参数包络、可靠性和证据。
@@ -653,21 +720,37 @@ python scripts/confocal_io.py extract input.czi \
 
 `component_id, voxel_count, volume_um3, s_min_um, s_max_um, length_metric, length_um, qualified, reason, touches_boundary, has_saturation, contact_or_merged`
 
+### `target_candidates.csv`
+
+至少包含：
+
+`candidate_id, distance_um, s_um, z_um, t_um, peak_signal, prominence_abs, prominence_rel, width_z_um, width_t_um, strong_peak, track_id, track_length_um, strong_seed_count, cluster_id, terminal_status, accepted, reason`
+
+`candidate_id` 是跨表稳定主键；`cluster_id` 标识同一截面内需要共同判断的峰簇。每个 `candidate_id` 在 `target_candidates.csv` 和 `crossings.csv` 中必须对应同一终态。
+
 ### `crossings.csv`
 
 至少包含：
 
-`crossing_id, distance_um, s_um, z_um, t_um, peak_signal, prominence_abs, prominence_rel, width_z_um, width_t_um, component_id, track_id, track_length_um, strong_seed_count, distance_to_component_um, accepted, reason, bridged, ambiguous`
+`crossing_id, candidate_id, distance_um, s_um, z_um, t_um, peak_signal, prominence_abs, prominence_rel, width_z_um, width_t_um, component_id, track_id, track_length_um, strong_seed_count, distance_to_component_um, terminal_status, accepted, reason, bridged, ambiguous`
 
 若存在同标签多交点，还需保留截面簇编号和纵向跟踪证据字段。
+
+### `candidate_funnel.csv`
+
+至少包含：
+
+`distance_um, s_um, weak_resolvable_peak_count, strong_peak_count, entered_track_count, rejected_boundary_or_invalid_support, rejected_no_qualified_3d_component, ambiguous_count, short_track_strong_count, short_track_weak_count, rejected_no_strong_seed_count, rejected_other_count, accepted_strong_target_count, accepted_weak_hysteresis_recovered_count, candidate_total, accepted_total`
+
+发现层三列可与终态重叠；从 `rejected_boundary_or_invalid_support` 到两个接受列的互斥终态之和必须等于 `candidate_total`，两个接受列之和必须等于 `accepted_total`。
 
 ### `axon_counts_3d.csv`
 
 至少包含：
 
-`distance_um, s_um, count_base, count_low, count_high, strong_target_count, weak_hysteresis_recovered_count, short_track_candidate_count, status, flags, valid_support_fraction, ambiguous_count, rejected_count, method_version`
+`distance_um, s_um, count_base, count_low, count_high, strong_target_count, weak_hysteresis_recovered_count, short_track_candidate_count, status, flags, support_domain, valid_support_count, support_domain_count, valid_support_fraction, ambiguous_count, rejected_count, method_version`
 
-敏感性实验的每个配置另存完整结果表，不以最终包络覆盖原始配置计数。
+缺支撑时 `count_base/count_low/count_high` 写空值，并保留同一距离行与支撑证据。敏感性实验的每个配置另存完整结果表，不以最终包络覆盖原始配置计数。
 
 ## 6. 报告必须回答的问题
 
@@ -686,3 +769,14 @@ python scripts/confocal_io.py extract input.czi \
 11. 原始输入未修改以及所有输出、图、配置和版本的文件索引。
 
 若分析只完成探索预览而非正式三维计数，报告应明确写“未完成正式定量”，不能输出看似最终的整数表。
+
+
+# Appendix E: Script contracts
+
+- `scripts/confocal_io.py`: inspect/extract calibrated ZYX volumes and emit explicit calibration/hash manifests.
+
+DeepSeek harness reminders:
+
+- Use the calibrated 3D volume for final crossings; MIP is discovery/display evidence only.
+- Keep candidate terminal states mutually exclusive and keep all reliability labels consistent with the final tables.
+- Inspect files and executed outputs; never claim an artifact was produced when it was not.

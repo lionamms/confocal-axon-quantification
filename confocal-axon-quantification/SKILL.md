@@ -1,8 +1,8 @@
 ---
 name: confocal-axon-quantification
-description: Inspect and analyze 3D laser-scanning confocal stacks of curved nerves, including multi-format metadata intake and calibrated ZYX extraction for LSM, TIFF, OME-TIFF, CZI, LIF, ND2, and OIF/OIB, followed by hysteresis segmentation, ridge deblending, strong/weak longitudinal tracking, sensitivity analysis, candidate-funnel QC, and traceable reporting. Do not use it for MIP-only images or generic cell/particle counts.
+description: Inspect and analyze 3D laser-scanning confocal stacks of curved nerves, including multi-format metadata intake and normalized ZYX extraction with explicit calibration status for LSM, TIFF, OME-TIFF, CZI, LIF, ND2, and OIF/OIB, followed by hysteresis segmentation, ridge deblending, strong/weak longitudinal tracking, sensitivity analysis, candidate-funnel QC, and traceable reporting. Do not use it for MIP-only images or generic cell/particle counts.
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   short-description: 三维共聚焦视神经再生轴突定量分析
 ---
 
@@ -12,7 +12,7 @@ metadata:
 
 ## 边界
 
-- 输入的最终定量依据必须是具有 Z 维度的体积数据。只有 MIP、单张切片或缺失物理校准的数据只能用于预览；要求完成正式计数时，先取得原始三维数据或明确将结果标为不可定量。
+- 输入的最终定量依据必须是具有 Z 维度且 X/Y/Z 物理体素尺寸均可验证为正值的体积数据。只有 MIP、单张切片、缺失/未验证物理校准的数据只能用于预览；`extract` 成功或生成 sidecar 不等于校准完成，正式计数前必须检查 `calibration_status`/`quantification_ready` 或在外部记录可审计的人工校准依据。
 - 该方法计数的是沿神经走向由合格三维信号支撑的截面交点，不等同于连通域数量，也不等同于三维空间中互不接触的“独立轴突”数量。
 - 原始文件始终只读。配置、派生体积、标签、表格和质控图写入工作目录，最终结果写入输出目录。
 
@@ -22,11 +22,11 @@ metadata:
 
 1. 输入文件、数据格式、选定 series、目标通道，以及 Z、横向和神经走向对应的轴。
 2. 物理体素尺寸及单位；弧长、截面厚度、平滑核、连接距离和长度过滤都必须使用物理单位。
-3. 中心线定义、`s` 的正方向、损伤原点的确定方法和坐标。
+3. 中心线定义、`s` 的正方向及其近端锚点、损伤原点的确定方法、坐标、来源和不确定度。
 4. 截面距离序列是否包含 `0 µm`，以及是否要求完整截面支撑。
 5. 最短合格长度及其指标；分支规则；同一连通域出现多个交点时的拆分、接受或模糊判定规则。
-6. 强/弱候选或强种子/弱延伸轨迹的双阈值规则、短轨迹候选层，以及是否计入正式计数。
-7. 基础参数、敏感性上下界、质控图、结果表和方法版本。
+6. 三维分割的 `T_low/T_high` 与目标截面峰追踪的 `T_weak/T_strong` 分别定义；写明各自作用对象、比较方式、短轨迹候选层，以及是否计入正式计数。
+7. 基础参数、敏感性上下界、可靠性判定策略、质控图、结果表和方法版本。
 
 能从元数据或用户材料中无歧义确定的内容直接采用并记录。只有选择会改变生物学解释或输出范围、且无法从现有材料判断时，才向用户提出一个聚焦的问题。
 
@@ -34,9 +34,9 @@ metadata:
 
 ### 1. 盘点数据并建立有效掩膜
 
-优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出 calibrated `(Z,Y,X)` `.npy` 和 sidecar。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
+优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸、`calibration_status` 和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出归一化 `(Z,Y,X)` `.npy` 和 sidecar，并在正式定量前确认 `calibration_status=calibrated` 且 `quantification_ready=true`；否则只作预览或按人工可审计校准显式覆盖。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
 
-记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。构造不合格体素掩膜；后续平滑、阈值、连通域和长度判断都不能把掩膜外区域当作有效组织。
+记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。
 
 ### 2. 建立神经几何并确定损伤原点
 
@@ -50,13 +50,13 @@ metadata:
 
 ### 3. 构造三维信号
 
-在垂直于神经走向的 Z–横向平面估计缓慢变化背景。默认不对 `s` 平滑以保留损伤边界。对原始体积做正部扣背景，随后施加温和三维平滑；明确记录最终信号 `S` 的定义和阈值所在单位。
+在垂直于神经走向的 Z–横向平面估计缓慢变化背景。默认不对 `s` 平滑以保留损伤边界。对原始体积做正部扣背景，随后施加温和三维平滑；由于低值无效区会在普通平滑中向有效区“渗入”，滤波必须只使用受控的有效支撑（例如带掩膜的归一化卷积），或在明确记录填充规则后仍保持无效区为无效。明确记录最终信号 `S` 的定义和阈值所在单位。
 
 背景核、去噪核和阈值必须按当前数据标定。示例文件中的样本数、强度值或最短长度不是通用常数。强度值和荧光条件不跨样本直接比较；比较样本间结果时说明采集归一化是否成立。
 
 ### 4. 分割合格三维结构
 
-使用滞回阈值和三维连通域，将平滑后的信号记为 `S`，阈值记为 `T_low、T_high、T_peak`，避免用同一字母表示信号和阈值。
+使用滞回阈值和三维连通域。将平滑后的信号记为 `S`，三维分割阈值记为 `T_low、T_high`；目标截面峰追踪的弱/强阈值另记为 `T_weak、T_strong`，不得与三维分割阈值混用。
 
 1. 以 `S >= T_high` 为种子，在 `S >= T_low` 且 `valid` 的范围内传播，并保证 `T_high >= T_low`。
 2. 仅在清楚记录最大物理间隙时，允许沿 `s` 做很短的闭运算桥接染色空隙。把闭运算关闭作为一个敏感性条件，不得用长距离桥接真断点。
@@ -81,16 +81,16 @@ metadata:
 对每个候选交点：
 
 1. 同一纤维的邻近重复峰、膨体或噪声肩峰只算一个。较短而亮的局部事件若没有足够的纵向轨迹证据，应放入短轨迹候选层，不能仅凭强度并入正式计数。
-2. 优先采用强种子/弱延伸的滞回轨迹：弱阈值只用于沿 `s` 扩展候选，目标截面上的弱峰只有在轨迹连接到强种子、满足长度且关联合格三维结构时才接受。不得用全局降低单层阈值的办法把孤立弱亮点全部计入。
+2. 优先采用强种子/弱延伸的滞回轨迹：在配置中写明 `T_weak、T_strong` 作用于峰值、鞍部显著性还是二者组合。弱阈值只用于沿 `s` 扩展候选；目标截面上的弱峰只有在轨迹连接到强种子、满足长度且关联合格三维结构时才接受。不得用全局降低单层阈值的办法把孤立弱亮点全部计入。
 3. 在物理距离内沿 `s` 关联轨迹；链接、分支和允许的短间隙必须使用物理单位。同一三维标签可在目标截面和窄 `±w` 窗口内拆成多个独立轨迹；在截面之前已经分开的轨迹分别计数，无法证明分开的仍标为 `ambiguous`。
 4. 同一三维标签出现多个局部峰时，不自动合并，也不自动全算。只有在目标截面峰间存在足够谷值/鞍部、纵向跟踪确认轨迹独立，或分支拓扑明确时分别计数；否则标为 `ambiguous` 并进入人工复核。不能用“每个标签最多一次”代替这一规则。
-5. 保存强目标、弱滞回恢复、短轨迹、无强种子、无合格三维标签、边界和模糊等全部候选及状态。报告必须能区分“低于阈值”和“峰值足够但纵向轨迹不合格”，避免把短亮膨体、点状染色或自发荧光误当作轴突，也避免静默漏计。
+5. 每个可分辨候选必须归入一个互斥终态（接受、短轨迹、无强种子、无合格三维标签、边界/无效支撑、模糊或其他拒绝）；不能同时记入多个终态。阶段计数（如弱峰总数、强峰总数）可以重叠，但必须与终态分开。报告必须能区分“低于阈值”和“峰值足够但纵向轨迹不合格”，避免把短亮膨体、点状染色或自发荧光误当作轴突，也避免静默漏计。
 
 局部峰、鞍部显著性、强/弱阈值、轨迹链接、长度和候选漏斗的详细实现与校准规则见 [deblending-and-audit.md](references/deblending-and-audit.md)。
 
 ### 6. 做参数敏感性、质控和报告
 
-至少对低/高分割阈值、候选峰阈值、强种子阈值、弱延伸阈值、最小物理峰间距、鞍部显著性、轨迹链接半径、最大桥接间隙、最短长度以及可选的体素清理条件运行低值、基础值和高值。采用强/弱滞后方法时，弱阈值和强阈值都应变化，并检查“只降阈值但不给强种子”的配置，以证明增加来自连续轨迹而非无约束弱亮点。几何和原点在单参数实验中保持不变；另做一次所有关键信号参数的组合上下界运行。每个距离报告基础计数和参数包络 `[count_low, count_high]`。它是算法参数敏感性范围，不是置信区间。
+至少对低/高分割阈值、弱候选阈值、强种子阈值、最小物理峰间距、鞍部显著性、轨迹链接半径、最大桥接间隙、最短长度以及可选的体素清理条件运行低值、基础值和高值。采用强/弱滞后方法时，弱阈值和强阈值都应变化，并检查“只降阈值但不给强种子”的配置，以证明增加来自连续轨迹而非无约束弱亮点。几何和原点在单参数实验中保持不变；另做一次所有关键信号参数的组合上下界运行。每个距离报告基础计数和参数包络 `[count_low, count_high]`。它是算法参数敏感性范围，不是置信区间。
 
 必须逐距离检查：
 
@@ -100,7 +100,7 @@ metadata:
 - 表观宽度或粗细分层后的计数与轨迹组成，检查计数是否由宽峰、亮峰或单一形态主导；
 - 阈值包络、单个弱事件对低计数的影响，以及分支后的计数变化。
 
-对每个距离给出 `reliable`、`approximate` 或 `unreliable` 的判断并列出证据。有效支撑缺失、强饱和或边界主导、合并对象无法拆分、结果依赖单个弱事件或参数包络改变解释时，应降级并解释；不得只凭计数大小判定可靠性。
+开始分割前在配置中写明可靠性策略，包括允许的有效支撑、饱和/边界污染、未决 `ambiguous` 比例、单弱事件影响和参数包络判据。对每个距离按该策略给出 `reliable`、`approximate` 或 `unreliable` 并列出证据。有效支撑缺失、强饱和或边界主导、合并对象无法拆分、结果依赖单个弱事件或参数包络改变解释时，应降级并解释；不得只凭计数大小判定可靠性。支撑不足时计数用空值而不是 `0`。
 
 报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离漏斗和限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
 
@@ -115,6 +115,7 @@ metadata:
 - [ ] 连通荧光接触时已使用物理尺度峰/脊线显著性拆分，未按面积、粗细或“每个标签一次”计数。
 - [ ] 若使用强/弱滞回追踪，弱目标峰必须连接到强种子和合格三维轨迹；短于主长度标准的候选单独保存。
 - [ ] 每个距离均有候选漏斗，能区分阈值损失、短轨迹、无强种子、无三维标签、边界和模糊损失。
+- [ ] 每个可分辨候选只有一个互斥终态；阶段计数和终态计数没有被混加为同一层漏斗。
 - [ ] 参数敏感性包络和可靠性理由已逐距离报告，不将它表述为置信区间。
 - [ ] 原始预览、拉直图、逐截面图、对象/交点表、计数表和摘要相互一致。
 
@@ -124,4 +125,4 @@ metadata:
 - 多峰/脊线去混合、强/弱轨迹和候选漏斗：[deblending-and-audit.md](references/deblending-and-audit.md)
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
-- 多格式元数据盘点与 calibrated 体积提取：`scripts/confocal_io.py`
+- 多格式元数据盘点与带校准状态检查的 ZYX 体积提取：`scripts/confocal_io.py`

@@ -6,7 +6,7 @@
 
 1. **原始概览**：原始 Z-stack 的稳健显示投影、物理网格、中心线、`s` 方向、损伤原点、距离截面位置和无效区域。
 2. **拉直与支撑**：`V[z, t, s]` 的概览、`Δz/Δt/Δs` 刻度、工作带边界和 `valid` 掩膜，检查中心线偏移、法向翻转和截断。
-3. **损伤原点依据**（仅梯度定位时需要）：沿 `s` 强度曲线、平滑曲线、一阶导数、允许搜索区和排除区，以及原点在原始/拉直图上的叠加。
+3. **损伤原点依据**：保存原图坐标/ROI、独立标记或受限强度曲线的搜索区间、导数、选定位置和不确定度；若使用梯度，附原点叠加图。仅有最终点不足以复核。
 4. **三维对象质控**：基础配置下合格/不合格对象的叠加或正交视图，突出接触、合并、饱和和边界对象。
 5. **逐距离截面**：每个目标 `s_i` 的 Z–横向截面或等价三维切片，至少区分强目标接受、弱滞回恢复、短于主长度门槛的候选、边界/无标签拒绝和 `ambiguous`。只画最终接受圆圈不足以审查漏计。
 6. **候选漏斗**：逐距离展示可分辨局部峰、强峰、强目标接受、弱滞回恢复，以及因短轨迹、无强种子、无三维标签、边界或模糊而排除的数量。
@@ -21,8 +21,10 @@
 
 | 指标/证据 | 用途 |
 |---|---|
-| `valid_support_fraction` | 目标截面及检查窗口被有效数据覆盖的比例 |
+| `valid_support_fraction` | 按 `analysis_config.json.support_domain` 定义的分子/分母；同时保存 `valid_support_count`、`support_domain_count`、窗口半宽 `w` 和缺失区间 |
 | `saturated_fraction` | 目标截面相关组织带中饱和像素比例 |
+| `injury_origin_source`, `s_injury_um`, `injury_uncertainty_um` | 原点来源、弧长坐标和基本不确定度 |
+| `gradient_support`, `delta_s_vs_annotation_um` | 标注允许区间内是否存在足够梯度、精化移动量；梯度冲突不得覆盖标注 |
 | `accepted_count` | 基础配置接受的三维支撑交点数 |
 | `ambiguous_count` | 同标签多交点、接触或峰归属未决的候选数 |
 | `rejected_count` 与原因 | 排除噪声、短对象、边界和无效区 |
@@ -32,7 +34,7 @@
 | `resolvable_peak_count` | 弱阈值下精确目标平面的可分辨局部峰总数 |
 | `count_low, count_high` | 预定义参数配置的接受计数包络 |
 | `envelope_width` | `count_high - count_low`，辅助判断稳定性 |
-| `weak_event_dependency` | 接受数是否因单个低信号候选消失而明显改变 |
+| `max_single_weak_drop`, `weak_event_material` | 移除任一已接受的弱滞回候选时，基础接受数的最大下降量，以及是否达到预注册的重要度门槛；候选本身少一个通常只下降 1，因此还必须结合总计数和趋势解释 |
 | 接触/合并标志 | 三维标签是否代表多条接触纤维 |
 | `peak_signal`, `prominence_abs`, `prominence_rel` | 峰可靠性与鞍部显著性证据 |
 | `width_z_um`, `width_t_um` | 粗细/PSF 偏倚审计 |
@@ -40,13 +42,20 @@
 
 ## 3. 可靠性标签
 
-可靠性是证据总结，不是简单的计数阈值。
+可靠性是证据总结，不是简单的计数阈值。开始计数前在 `analysis_config.json.reliability_policy` 中预注册：
 
-- `reliable`：目标截面和窗口有完整有效支撑；饱和、边界和接触不主导计数；没有未解决的 `ambiguous` 交点；参数包络不足以改变对主要计数或趋势的解释。
-- `approximate`：存在密集/接触对象、少量未决多交点、低计数或单个弱事件依赖，但结果仍有明确三维证据且参数包络给出可用范围。
-- `unreliable`：目标截面支撑不完整，饱和、边界、拼接或背景伪影主导，合并对象无法拆分，或参数包络跨越会改变主要结论的范围。此时仍报告观察到的计数和原因，不用单个整数暗示确定性。
+- 有效支撑的最低比例，以及缺支撑时的输出空值规则；
+- 饱和、边界/无效区和 `ambiguous` 达到何种程度会触发降级或不可靠；
+- 单弱事件影响是否以绝对计数下降、相对比例、最低计数变化或趋势变化定义，以及判定门槛；
+- 参数包络跨越哪个预定义解释边界时，从 `reliable` 降为 `approximate` 或 `unreliable`。
 
-状态判断需同时写出触发条件和数字证据。不能只根据 `accepted_count` 小就把全部点自动标为不可靠，也不能只因为基础分割能跑通就标为可靠。
+这些门槛由研究问题、样本数和生物重复设计决定，不在 skill 中硬编码。报告必须列出预注册值和实际值，不能在看到结果后只凭印象选择标签。
+
+- `reliable`：预注册政策要求的有效支撑、饱和/边界、归属和参数包络条件全部满足；没有未解决的 `ambiguous` 交点；参数包络不足以改变对主要计数或趋势的解释。
+- `approximate`：触发预注册的软风险条件（例如密集/接触、少量未决多交点、单个弱事件依赖或有限参数包络），但结果仍有明确三维证据且给出可用范围。
+- `unreliable`：触发预注册的硬失败条件，例如支撑不足、饱和/边界/拼接/背景伪影主导、合并对象无法拆分，或参数包络跨越会改变主要结论的范围。此时仍报告观察到的计数和原因，不用单个整数暗示确定性。
+
+状态判断需同时写出触发条件和数字证据。不能只根据 `accepted_count` 小就把全部点自动标为不可靠，也不能只因为基础分割能跑通就标为可靠。若目标截面或其检查窗口支撑不足，计数列写 `null/NA`，状态写 `unreliable`（或另设 `not_assessable`），不得写 `0`。
 
 若多数未统计荧光来自短轨迹，应明确区分“降低阈值不能恢复”和“短结构被主长度规则排除”。不得为了减少画面上的未标记亮点而自动把短轨迹并入正式计数。
 
@@ -56,9 +65,11 @@
 
 - `analysis_config.json`：版本、输入、选择轴、原点、几何、滤波、阈值、邻接、长度、敏感性配置和假设。
 - `metadata_manifest.json`：文件哈希、series/shape/dtype、物理尺寸、通道和排除项。
+- `injury_origin.json`：损伤原点坐标、弧长、来源、搜索区间与不确定度。
+- `centerline_um.csv`：拉直和距离映射所用物理中心线。
 - `components_3d.csv`：三维对象及资格、长度和风险标志。
 - `crossings.csv`：所有目标截面的候选、接受状态、三维标签和原因。
-- `target_candidates.csv`：所有精确目标局部峰、信号/显著性/宽度、轨迹长度、强/弱状态和接受/拒绝原因。
+- `target_candidates.csv`：所有精确目标局部峰、信号/显著性/宽度、轨迹长度、强/弱状态、唯一 `terminal_status` 和接受/拒绝原因。
 - `candidate_funnel.csv`：逐距离从局部峰到最终计数的候选漏斗。
 - `tracks.csv`：沿 `s` 三维轨迹、强种子数、占用层、无间隙长度、最大内部间隙和主长度指标。
 - `axon_counts_3d.csv`：每个距离的最终计数、参数包络、可靠性和证据。
@@ -78,21 +89,37 @@
 
 `component_id, voxel_count, volume_um3, s_min_um, s_max_um, length_metric, length_um, qualified, reason, touches_boundary, has_saturation, contact_or_merged`
 
+### `target_candidates.csv`
+
+至少包含：
+
+`candidate_id, distance_um, s_um, z_um, t_um, peak_signal, prominence_abs, prominence_rel, width_z_um, width_t_um, strong_peak, track_id, track_length_um, strong_seed_count, cluster_id, terminal_status, accepted, reason`
+
+`candidate_id` 是跨表稳定主键；`cluster_id` 标识同一截面内需要共同判断的峰簇。每个 `candidate_id` 在 `target_candidates.csv` 和 `crossings.csv` 中必须对应同一终态。
+
 ### `crossings.csv`
 
 至少包含：
 
-`crossing_id, distance_um, s_um, z_um, t_um, peak_signal, prominence_abs, prominence_rel, width_z_um, width_t_um, component_id, track_id, track_length_um, strong_seed_count, distance_to_component_um, accepted, reason, bridged, ambiguous`
+`crossing_id, candidate_id, distance_um, s_um, z_um, t_um, peak_signal, prominence_abs, prominence_rel, width_z_um, width_t_um, component_id, track_id, track_length_um, strong_seed_count, distance_to_component_um, terminal_status, accepted, reason, bridged, ambiguous`
 
 若存在同标签多交点，还需保留截面簇编号和纵向跟踪证据字段。
+
+### `candidate_funnel.csv`
+
+至少包含：
+
+`distance_um, s_um, weak_resolvable_peak_count, strong_peak_count, entered_track_count, rejected_boundary_or_invalid_support, rejected_no_qualified_3d_component, ambiguous_count, short_track_strong_count, short_track_weak_count, rejected_no_strong_seed_count, rejected_other_count, accepted_strong_target_count, accepted_weak_hysteresis_recovered_count, candidate_total, accepted_total`
+
+发现层三列可与终态重叠；从 `rejected_boundary_or_invalid_support` 到两个接受列的互斥终态之和必须等于 `candidate_total`，两个接受列之和必须等于 `accepted_total`。
 
 ### `axon_counts_3d.csv`
 
 至少包含：
 
-`distance_um, s_um, count_base, count_low, count_high, strong_target_count, weak_hysteresis_recovered_count, short_track_candidate_count, status, flags, valid_support_fraction, ambiguous_count, rejected_count, method_version`
+`distance_um, s_um, count_base, count_low, count_high, strong_target_count, weak_hysteresis_recovered_count, short_track_candidate_count, status, flags, support_domain, valid_support_count, support_domain_count, valid_support_fraction, ambiguous_count, rejected_count, method_version`
 
-敏感性实验的每个配置另存完整结果表，不以最终包络覆盖原始配置计数。
+缺支撑时 `count_base/count_low/count_high` 写空值，并保留同一距离行与支撑证据。敏感性实验的每个配置另存完整结果表，不以最终包络覆盖原始配置计数。
 
 ## 6. 报告必须回答的问题
 

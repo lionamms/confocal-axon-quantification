@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0] - 2026-12-24
+
+### Added
+
+- Mutually exclusive `terminal_status` for every target candidate and additive candidate-funnel invariants.
+- Machine-readable calibration status, source hashes, backend versions, source axes, normalized crop indices, and quantification-readiness flags.
+- Pre-registered reliability policy, support-domain denominator, and explicit missing-support `null/NA` handling.
+
+### Changed
+
+- Separated 3D segmentation thresholds `T_low/T_high` from target-section trajectory thresholds `T_weak/T_strong`.
+- Hardened axis normalization, output-path protection, vendor-unit handling, and explicit invalid-mask filtering.
+
 ## [1.3.0] - 2026-12-22
 
 ### Added

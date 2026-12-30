@@ -16,7 +16,20 @@ python scripts/confocal_io.py extract input.czi \
   --output work/volume.npy
 ```
 
-`extract` 支持可选的 `--z-range/--y-range/--x-range start:stop` 裁剪和 `--max-memory-gb` 内存保护。输出 `.npy` 始终按 `(Z,Y,X)` 排列，旁边生成 `.metadata.json`，记录原始路径、backend、所选 series/channel/time、dtype、shape 和体素尺寸。若输入是 2D，工具会写成 `(1,Y,X)` 并明确标记；正式三维分析仍应拒绝 Z=1 数据。
+`extract` 支持可选的 `--z-range/--y-range/--x-range start:stop` 裁剪和 `--max-memory-gb` 输出大小保护；该检查在 backend 读取并裁剪数组之后、写盘之前执行，不限制 reader 解码多页容器时的峰值内存。输出 `.npy` 始终按 `(Z,Y,X)` 排列，旁边生成 `.metadata.json`，记录输入 SHA-256、backend 及版本、来源轴与来源空间 shape、所选 series/channel/time、dtype、shape、体素尺寸、校准状态、是否仍为三维和各轴裁剪索引。若输入是 2D，工具会写成 `(1,Y,X)`、设置 `is_3d=false`；正式三维分析仍应拒绝 Z=1 数据。
+
+每个 series 和提取 sidecar 必须给出以下机器可读状态：
+
+- `calibrated`：当前实现能明确解释物理单位和轴，且 X/Y/Z 都是正值；
+- `partially_calibrated`：只有部分空间轴有有效校准；
+- `calibration_unverified`：存在数值，但厂商库的轴顺序/单位需按已安装版本做样本级验证；
+- `calibration_missing`：没有可用的完整校准值，或单位未知。
+
+`quantification_ready` 只有在状态为 `calibrated` 且提取结果仍为三维时为 `true`。当前适配器只有在 reader API 能明确给出来源、顺序和单位时才把 LIF/ND2/CZI 标为 `calibrated`，并在 `calibration_basis` 记录依据：readlif 的 `(x,y,z)` 微米 scale、nd2 `VoxelSize(x,y,z)` 与 `axesCalibrated`、或 CZI `Scaling/Distance` 的 SI 米换算。无法解析或不完整的厂商值保持 `null` 和 `calibration_missing`；通用 BioIO/AICS reader 报告的尺寸先标为 `calibration_unverified`，需用已知尺寸样本核对后才能正式定量；人工确认依据和数值覆盖必须可审计。
+
+`inspect --output` 和 `extract --output` 会拒绝把输出路径设为输入文件本身，避免任何后端或错误参数覆盖只读原始数据。原文件保护不能替代文件系统只读权限和独立输入哈希复核。
+
+提取器只允许通过 `--channel/--time` 选择通道轴和时间轴，并自动压掉长度为 1 的其他非空间轴。通道轴优先使用 `C`；只有在 `tifffile`、`oiffile` 或 `nd2` 后端且不存在 `C` 时，才把作为样本轴的 `S` 兼容为通道。CZI 和通用 backend 的 `S` 不自动解释为通道，避免把 scene 轴误当 channel。负索引、超出 selected series 维度的 channel/time 索引、重复轴标签、请求了不存在的非零 channel/time 索引、或仍存在长度大于 1 的未选择非空间轴时会报错，不会静默取第 0 项、最后一项或把额外维度带入 `(Z,Y,X)` 输出。
 
 先运行 `inspect`，再根据其 `recommended_series`、shape、axes 和 warnings 人工确认。推荐值只是选择辅助，不能替代对通道、拼接和缩略图的核对。
 
@@ -54,18 +67,21 @@ python scripts/confocal_io.py extract input.czi \
 |---|---|---|---|
 | LSM / TIFF / BigTIFF / OME-TIFF | `tifffile` | `pip install tifffile` | 识别 series axes/shape、LSM VoxelSize、OME PhysicalSize、ImageJ spacing |
 | OIF / OIB | `oiffile` | `pip install oiffile` | axes 和校准需结合 comments 核对 |
-| LIF | `readlif` | `pip install readlif` | 核对 scale 的单位和轴顺序 |
-| ND2 | `nd2` | `pip install nd2` | 核对 `voxel_size()` 的顺序和单位 |
-| CZI | `aicspylibczi` | `pip install aicspylibczi` | scene/channel/position 可从 dimensions 读取；物理缩放需检查元数据 XML |
-| 其它容器 | `bioio` 或 `aicsimageio` | `pip install bioio` 或 `pip install aicsimageio` | 需要安装对应的 reader plugin；仍要检查轴和单位 |
+| LIF | `readlif` | `pip install readlif` | 从 `dims` 读取 X/Y/Z/T/mosaic；scale 为 `(x,y,z)` 微米，Z 的负号表示扫描方向，间距取绝对值；mosaic 未融合时拒绝 ZYX 提取 |
+| ND2 | `nd2` | `pip install nd2` | 稳健解析轴 enum；从 `VoxelSize(x,y,z)` 命名属性和 `axesCalibrated` 取得微米间距 |
+| CZI | `aicspylibczi` | `pip install aicspylibczi` | 支持 4.x `get_dims_shape()` 与旧版 `get_dims()`；从 `Scaling/Items/Distance` 解析 X/Y/Z 米值并换算为微米；按 scene 生成 series |
+| 其它容器 | `bioio` 或 `aicsimageio` | `pip install bioio` 或 `pip install aicsimageio` | 需要安装对应的 reader plugin；仍要检查轴和单位；AICSImage 当前仅暴露并提取 series 0，多 scene 用 BioIO 或分别导出 |
 
 任何 backend 都遵循同一输出结构：
 
 - `detected_format`、`backend`、`backend_version`；
 - `file.path/size_bytes/sha256`；
-- 每个 series 的 `axes/shape/dtype/spatial_shape_zyx/is_3d/z_planes/channels/timepoints/voxel_size_um`；
+- 每个 series 的 `axes/shape/dtype/spatial_shape_zyx/is_3d/z_planes/channels/timepoints/scenes/voxel_size_um`；
+- `calibration_status`、`calibration_issues` 和可用的 `calibration_basis`；`scenes` 仅表示 scene 轴或明确的 scene 计数，不混入 `channels`；
 - `recommended_series`；
 - `warnings` 和 backend 尝试记录。
+
+OME 和 ImageJ 物理尺寸只接受能明确换算为 µm 的单位；遇到无法识别的单位或 ImageJ 缺少单位时保留 `null`、写入 warning 并人工核对，不默认为 µm。LSM 或 OME 同时存在时，只使用非空的 LSM 校准值覆盖 OME 值。`extract` 遇到多个非空间轴、重复轴标签，或请求了不存在的非零 channel/time 索引时会拒绝读取，而不是静默选第 0 项或返回带有多余维度的数组。
 
 若所有 backend 均不可用，先安装对应 reader。仍不可读时，在 Fiji/Bio-Formats 或厂商软件中导出完整位深、校准正确的 OME-TIFF；不要把“扩展名能打开”视为校准和轴语义已验证。
 
