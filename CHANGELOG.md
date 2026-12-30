@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.9.0] - 2026-12-30
+
+### Added
+
+- Explicit injury-origin plane role: `counted_direct`, `excluded_localization_only`, or `not_assessable`.
+- `excluded_localization_only` policy that preserves `s_injury` while consistently removing `0 µm` from formal counts, funnels, envelopes, sums, curves, and formal QC aggregates.
+- Requirement that `analysis_summary.md` directly embed key process figures with a synchronized `figure_manifest.csv/.json`.
+- DeepSeek/reporting compatibility guidance for embedded evidence and consistent counting policy.
+
+### Changed
+
+- Updated the core skill contract, analysis protocol, QC/reporting reference, bilingual README, and DeepSeek prompt pack for v1.9.0.
+- Clarified that an excluded injury-origin plane is a scope rule, not a zero count or a generic rejected candidate.
+
 ## [1.8.0] - 2026-12-30
 
 ### Added

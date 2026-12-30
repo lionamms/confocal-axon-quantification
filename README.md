@@ -2,14 +2,15 @@
 
 [中文](#chinese) | [English](#english)
 
-Current version / 当前版本：**v1.8.0**
+Current version / 当前版本：**v1.9.0**
+
 
 ### 发布版本 / Releases
 
 | Version | Focus | Release |
 |---|---|---|
-| **v1.8.0** | Streaming CZI/large-volume audit, latent continuity, dropout benchmark, v2 validation | [v1.8.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.8.0) |
-| v1.7.1 | Robustness challenge, exact-section tissue evidence, curve reliability | [v1.7.1](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.7.1) |
+| **v1.9.0** | Injury-origin localization-only option, embedded-report figure contract, figure manifest | [v1.9.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.9.0) |
+| v1.8.0 | Streaming CZI/large-volume audit, latent continuity, dropout benchmark, v2 validation | [v1.8.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.8.0) |
 
 
 <a id="chinese"></a>
@@ -19,7 +20,7 @@ Current version / 当前版本：**v1.8.0**
 
 本仓库不包含原始显微镜数据，也不绑定某一项目的强度阈值、体素尺寸、最短长度或损伤形态。
 
-### v1.8.0 能力与更新重点
+### v1.9.0 能力与更新重点
 
 - **多格式读取与显式校准状态**：支持 LSM/TIFF/OME-TIFF，并提供 LIF、ND2、CZI、OIF/OIB 和通用 BioIO/AICS 适配器；区分 `calibrated`、`partially_calibrated`、`calibration_unverified` 和 `calibration_missing`。
 - **三维定量契约**：物理单位、神经中心线、损伤原点、有效支撑、滞回分割、真实长度、目标截面去混合、强/弱轨迹和互斥候选终态。
@@ -38,6 +39,8 @@ Current version / 当前版本：**v1.8.0**
 - **保真流式接口**：`scripts/streaming_confocal_io.py` 逐 Z/逐 tile 保持输入 dtype，记录每层 min/max/shape、覆盖范围与流式输出哈希；默认阻止把 `uint16` 降位为 `uint8`。
 - **潜在连续性与直接/推断分离**：先保存无桥接 `observed_segment`，再在可识别条件下建立潜在路径；直接观察、推断桥接、桥接模糊和低覆盖候选分开报告，经验 gap 模型不可识别时不得制造通用最大空隙。
 - **v2 基准与验证工具**：新增 `scripts/gap_dropout_benchmark.py`、`scripts/latent_track_v2.py` 和 `scripts/validate_v2_artifacts.py`，用于合成 dropout、推断轨迹和漏斗守恒/阴性对照审计。
+- **损伤原点计数角色**：`0 µm` 可明确标记为 `counted_direct`、`excluded_localization_only` 或 `not_assessable`。因饱和/拥挤仅用于定位时仍定义 `s_injury`，但从正式计数、漏斗、包络、求和、曲线和图表中一致剔除，不写成计数 0。
+- **可嵌入最终报告的质控图**：`analysis_summary.md` 必须直接内嵌概览、几何/损伤原点、校准截面、计数与包络、候选漏斗、敏感性热图和逐截面 QC；图与最终表同口径，并保留独立图像和 `figure_manifest.csv/.json`。
 ### 适用边界
 
 - 最终定量必须使用具有真实 Z 维度和可验证物理校准的三维体积。
@@ -70,7 +73,7 @@ confocal-axon-quantification/
     └── validate_v2_artifacts.py
 ```
 
-方法入口见 [SKILL.md](confocal-axon-quantification/SKILL.md)。DeepSeek/通用 harness 的自包含同步 prompt pack 见 [deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md)，安装与兼容说明见 [deepseek/README.md](deepseek/README.md)。
+方法入口见 [SKILL.md](confocal-axon-quantification/SKILL.md)。DeepSeek/通用 harness 的 v1.9.0 自包含同步 prompt pack 见 [deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md)，安装与兼容说明见 [deepseek/README.md](deepseek/README.md)；需要复现旧行为时请切换到 `v1.8.0` 标签，其目录内含对应的 v1.8.0 prompt pack。
 
 ### 安装
 
@@ -80,13 +83,13 @@ confocal-axon-quantification/
 python <skill-installer>/scripts/install-skill-from-github.py \
   --repo lionamms/confocal-axon-quantification \
   --path confocal-axon-quantification \
-  --ref v1.8.0
+  --ref v1.9.0
 ```
 
 或手动克隆：
 
 ```bash
-git clone --branch v1.8.0 \
+git clone --branch v1.9.0 \
   https://github.com/lionamms/confocal-axon-quantification.git
 cp -R confocal-axon-quantification/confocal-axon-quantification \
   "$HOME/.codex/skills/confocal-axon-quantification"
@@ -163,11 +166,11 @@ python confocal-axon-quantification/scripts/robustness_eval.py \
 
 ### 主要输出
 
-正式分析应保存输入哈希和 reader 版本、流式 dtype/哈希审计、分析配置、有效掩膜、三维对象与轨迹、精确截面组织证据、全部目标截面候选、互斥候选漏斗、参数敏感性配置、逐距离与曲线级可靠性、中心线和损伤原点依据、几何分辨率来源、原始/拉直/逐截面 QC 图，以及方法、限制和文件索引摘要。挑战集分析另保存 `robustness_evaluation.csv/.json/.md`；若使用潜在连续性层，还须分开保存 observed、inferred、ambiguous 和低覆盖结果及 gap 模型可识别性证据。
+正式分析应保存输入哈希和 reader 版本、流式 dtype/哈希审计、分析配置、有效掩膜、三维对象与轨迹、精确截面组织证据、全部目标截面候选、互斥候选漏斗、参数敏感性配置、逐距离与曲线级可靠性、中心线和损伤原点依据、几何分辨率来源、原始/拉直/逐截面 QC 图，以及内嵌关键过程图和同一计数口径的 `analysis_summary.md`。挑战集分析另保存 `robustness_evaluation.csv/.json/.md`；若使用潜在连续性层，还须分开保存 observed、inferred、ambiguous 和低覆盖结果及 gap 模型可识别性证据。
 
 ### DeepSeek 与通用 harness
 
-[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md) 已同步到 v1.8.0，展开主 skill、全部参考文件和脚本契约，不依赖 OpenAI 专有 API。支持 system prompt 的 DeepSeek 对话模型可直接导入该文件；能执行 shell/Python 的 DeepSeek harness 还可同时提供 `confocal-axon-quantification/references/` 与 `scripts/`。权威说明仍以 skill 目录为准。
+[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md) 已同步到 v1.9.0，展开主 skill、全部参考文件和脚本契约，不依赖 OpenAI 专有 API。支持 system prompt 的 DeepSeek 对话模型可直接导入该文件；能执行 shell/Python 的 DeepSeek harness 还可同时提供 `confocal-axon-quantification/references/` 与 `scripts/`。权威说明仍以 skill 目录为准。v1.9.0 重点要求 `0 µm` 计数角色全链路一致，并要求报告内嵌关键过程图；DeepSeek 输出的报告需同时给出独立图像路径和 figure manifest，避免仅引用文件而不展示证据。
 
 ### 数据与隐私
 
@@ -184,7 +187,7 @@ python confocal-axon-quantification/scripts/robustness_eval.py \
 
 The repository contains no raw microscopy data and does not hard-code any project-specific intensity threshold, voxel size, minimum length, or injury morphology.
 
-### Capabilities and release focus in v1.8.0
+### Capabilities and release focus in v1.9.0
 
 - **Multi-format intake with explicit calibration status** for LSM/TIFF/OME-TIFF plus LIF, ND2, CZI, OIF/OIB, BioIO, and AICS adapters.
 - **3D quantitative contract** covering physical units, nerve centerlines, injury origins, valid support, hysteresis segmentation, physical length, target-section deblending, strong/weak tracking, and mutually exclusive terminal candidate states.
@@ -203,6 +206,8 @@ The repository contains no raw microscopy data and does not hard-code any projec
 - **Faithful streaming interface:** `scripts/streaming_confocal_io.py` preserves input dtype plane-by-plane or tile-by-tile and records per-layer min/max/shape, coverage, and streamed output hashes. It prevents implicit `uint16` to `uint8` downcasting.
 - **Latent continuity with direct/inferred separation:** unbonded `observed_segment` records are saved first. Potential paths are added only when the gap model is identifiable; observed direct crossings, inferred bridged crossings, ambiguous bridges, and low-coverage candidates are reported separately. A non-identifiable empirical gap model must not create a universal maximum gap.
 - **v2 benchmarks and validators:** `scripts/gap_dropout_benchmark.py`, `scripts/latent_track_v2.py`, and `scripts/validate_v2_artifacts.py` cover synthetic dropout, inferred-track generation, funnel conservation, and negative-control checks.
+- **Injury-origin counting role:** `0 µm` is explicitly classified as `counted_direct`, `excluded_localization_only`, or `not_assessable`. When saturation/crowding makes it localization-only, it still defines `s_injury` but is consistently excluded from formal counts, funnels, envelopes, sums, curves, and figures; it is not recorded as count zero.
+- **Embedded report QC figures:** `analysis_summary.md` must directly embed the overview, geometry/injury origin, calibrated sections, counts and envelope, candidate funnel, sensitivity heatmap, and per-section QC. Figures use the same counting policy as final tables, with standalone images and `figure_manifest.csv/.json` retained.
 ### Scope and limitations
 
 - Final quantification requires a true 3D volume with validated physical calibration.
@@ -235,7 +240,7 @@ confocal-axon-quantification/
     └── validate_v2_artifacts.py
 ```
 
-Start with [SKILL.md](confocal-axon-quantification/SKILL.md). A synchronized self-contained prompt pack for DeepSeek and general harnesses is available at [deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md), with installation and compatibility notes in [deepseek/README.md](deepseek/README.md).
+Start with [SKILL.md](confocal-axon-quantification/SKILL.md). A synchronized self-contained v1.9.0 prompt pack for DeepSeek and general harnesses is available at [deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md), with installation and compatibility notes in [deepseek/README.md](deepseek/README.md). For the earlier rule set, check out tag `v1.8.0`, which contains its matching prompt pack.
 
 ### Installation
 
@@ -243,13 +248,13 @@ Start with [SKILL.md](confocal-axon-quantification/SKILL.md). A synchronized sel
 python <skill-installer>/scripts/install-skill-from-github.py \
   --repo lionamms/confocal-axon-quantification \
   --path confocal-axon-quantification \
-  --ref v1.8.0
+  --ref v1.9.0
 ```
 
 Or clone and copy manually:
 
 ```bash
-git clone --branch v1.8.0 \
+git clone --branch v1.9.0 \
   https://github.com/lionamms/confocal-axon-quantification.git
 cp -R confocal-axon-quantification/confocal-axon-quantification \
   "$HOME/.codex/skills/confocal-axon-quantification"
@@ -326,11 +331,11 @@ python confocal-axon-quantification/scripts/robustness_eval.py \
 
 ### Main deliverables
 
-Formal analyses should preserve input hashes and reader versions, streaming dtype/hash audits, the analysis configuration, valid masks, exact-section tissue evidence, 3D components and tracks, all target-section candidates, the mutually exclusive candidate funnel, every sensitivity configuration, per-distance and curve-level reliability, centerline/injury-origin evidence, geometry-resolution provenance, original/straightened/section QC images, and a summary of methods, limitations, and file index. Robustness-challenge analyses additionally save `robustness_evaluation.csv/.json/.md`. When the latent-continuity layer is used, observed, inferred, ambiguous, and low-coverage outputs and gap-model identifiability evidence must also be saved separately.
+Formal analyses should preserve input hashes and reader versions, streaming dtype/hash audits, the analysis configuration, valid masks, exact-section tissue evidence, 3D components and tracks, all target-section candidates, the mutually exclusive candidate funnel, every sensitivity configuration, per-distance and curve-level reliability, centerline/injury-origin evidence, geometry-resolution provenance, original/straightened/section QC images, and an `analysis_summary.md` that embeds key process figures under the same counting policy. Robustness-challenge analyses additionally save `robustness_evaluation.csv/.json/.md`. When the latent-continuity layer is used, observed, inferred, ambiguous, and low-coverage outputs and gap-model identifiability evidence must also be saved separately.
 
 ### DeepSeek and general harnesses
 
-[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md) is synchronized to v1.8.0 and expands the main skill, all references, and script contracts without OpenAI-specific APIs. DeepSeek chat models with a system-prompt interface can import it directly; DeepSeek harnesses with shell/Python tools should also expose `confocal-axon-quantification/references/` and `scripts/`. The skill directory remains authoritative.
+[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md) is synchronized to v1.9.0 and expands the main skill, all references, and script contracts without OpenAI-specific APIs. DeepSeek chat models with a system-prompt interface can import it directly; DeepSeek harnesses with shell/Python tools should also expose `confocal-axon-quantification/references/` and `scripts/`. The skill directory remains authoritative. v1.9.0 additionally requires a consistent `0 µm` counting role across every table and figure, and reports must embed key process images while retaining standalone figure paths and the figure manifest.
 
 ### Data and privacy
 

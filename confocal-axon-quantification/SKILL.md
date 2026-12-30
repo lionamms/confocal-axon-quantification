@@ -2,13 +2,15 @@
 name: confocal-axon-quantification
 description: Inspect and analyze 3D laser-scanning confocal stacks of curved nerves, including multi-format metadata intake, explicit calibration, lossless streaming for large or mosaic data, hysteresis segmentation, ridge deblending, strong/weak tracking, latent-continuity modeling with probabilistic tracer-dropout bridging, separate observed and inferred crossings, sensitivity analysis, candidate-funnel QC, development/validation freezing, traceable reporting, and cross-device robustness challenge evaluation. Do not use it for MIP-only images or generic cell/particle counts.
 metadata:
-  version: "1.8.0"
+  version: "1.9.0"
   short-description: 三维共聚焦视神经再生轴突定量分析
 ---
 
 # 三维共聚焦视神经再生轴突定量分析
 
 从三维共聚焦 Z-stack 中按神经弧长统计损伤点后的再生轴突截面交点。该 skill 是可迁移的方法规范，不绑定示例数据的阈值、尺寸或结果。
+
+损伤原点必须用于定义弧长坐标，但不强制作为正式计数截面。近端断端常存在强饱和、组织拥挤和损伤边界混叠；项目可把 `0 µm` 预注册或明确记录为“仅定位/质控、不计数”，此时不得用 0、不可靠计数或普通候选损失代替该决定。
 
 ## 边界
 
@@ -26,10 +28,10 @@ metadata:
 1. 输入文件、数据格式、选定 series、目标通道，以及 Z、横向和神经走向对应的轴。
 2. 物理体素尺寸及单位；弧长、截面厚度、平滑核、连接距离和长度过滤都必须使用物理单位。
 3. 中心线定义、`s` 的正方向及其近端锚点、损伤原点的确定方法、坐标、来源和不确定度。
-4. 截面距离序列是否包含 `0 µm`，以及是否要求完整截面支撑。
+4. 截面距离序列及 `0 µm` 的角色：`counted_direct`、`excluded_localization_only` 或 `not_assessable`；记录选择依据、正式计数起始距离和是否要求完整截面支撑。若 `0 µm` 仅用于定位/质控，它仍定义 `s_injury` 和后续距离，但必须从正式计数、候选漏斗、参数包络、求和、曲线图和报告结果表中一致剔除，并在配置中单列，不得写成一个计数 0。
 5. 最短合格长度及其指标；分支规则；同一连通域出现多个交点时的拆分、接受或模糊判定规则。
 6. 三维分割的 `T_low/T_high` 与目标截面峰追踪的 `T_weak/T_strong` 分别定义；写明各自作用对象、比较方式、短轨迹候选层，以及是否计入正式计数。
-7. 基础参数、敏感性上下界、可靠性判定策略、质控图、结果表和方法版本。
+7. 基础参数、敏感性上下界、可靠性判定策略、质控图、结果表、最终报告内嵌图和 figure manifest、方法版本。
 8. 跨样本荧光是否经过可审计归一化，以及 `fluorescence_comparability` 状态；记录会影响强度比较的染色/仪器/曝光/增益和采集后处理差异。拍摄日期时间不是通用必填项；只有时间序列、同一视野重复扫描、光漂白实验或用户明确要求时才记录并提供时间/漂白信息。
 9. 几何分辨率来源：中心线、损伤定位、工作带和最终目标截面各自使用的原始或降采样网格；粗几何 MIP 的降采样倍率和物理间距必须传播到几何不确定度，最终三维计数网格不能冒充几何定位分辨率。
 10. 组织带定义如何精确落到每个目标 `s_i` 截面，以及逐距离和整条曲线的可靠性策略；不能用沿 `s` 大尺度平滑的 MIP 掩膜替代精确截面组织证据。
@@ -147,7 +149,7 @@ metadata:
 
 除逐距离状态外，再给出整条曲线的 `curve_status`。预注册至少一个曲线级门槛（基线建议：`reliable` 距离比例 `<60%`、多数配置不保持预期趋势、或参数包络跨越趋势方向时不得称整条曲线精确）。单个零计数截面即使包络宽度为零，也不自动证明整条曲线可靠；必须结合相邻距离、组织掩膜和曲线级包络判断。
 
-报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离与曲线级可靠性、逐距离漏斗、荧光可比性和几何分辨率限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
+报告必须写明计数定义、`0 µm` 的计数角色及其一致过滤方式、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离与曲线级可靠性、逐距离漏斗、荧光可比性和几何分辨率限制，以及二维/MIP 未用于最终计数的原因。`analysis_summary.md` 必须用相对路径直接内嵌关键过程图，而不是只给文件名索引；至少包括原始/分化概览、中心线与损伤原点、代表或全部精确目标截面、计数与参数包络、候选漏斗、敏感性热图及逐距离 QC。图中状态、计数和距离必须与最终表一致，并保留独立图像文件和 figure manifest。最小表格字段、图集和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
 
 若任务是把多设备数据用作鲁棒性挑战集，而非估计绝对准确度，按 [robustness-challenge.md](references/robustness-challenge.md) 预注册并运行趋势、漏斗可加性、去混合方向性、强种子约束、可靠性/包络一致性和曲线级可用性检查。可用 `scripts/robustness_eval.py` 生成机器可读评估表；结果只能证明流程自洽和失败模式是否被正确识别，不能再标为计数真值验证。
 
@@ -162,6 +164,7 @@ metadata:
 - [ ] 中心线、方向、损伤原点、弧长和重采样网格已由质控图确认。
 - [ ] 几何定位网格与最终三维检测网格分别记录；降采样几何 MIP 的间距、倍率、不确定度和局部精化结果已报告，未用最终插值网格冒充原始定位分辨率。
 - [ ] 若使用人工红线标注，已保存原标注、唯一性/映射/中心线交点、近端方向依据、标注不确定度和是否进行过梯度精化的证据；标注 JPEG 未被用作定量强度。
+- [ ] `0 µm` 的计数角色已写入配置；若为 `excluded_localization_only`，它仍用于定义 `s_injury`，但已从计数表、漏斗、包络、求和、曲线和 QC 汇总中一致剔除，并单独说明排除依据。
 - [ ] 若使用无人工标记的自动定位，已保存未标注 MIP 输入、自动中心线、方向对比度、特征曲线、损伤峰显著度、置信度/不确定度和 `auto_reliable|auto_approximate|auto_ambiguous`；未把调试用彩色标记当作运行时输入。
 - [ ] 最终资格来自完整三维对象，交点来自目标截面或连续截面证据，MIP 仅用于发现和展示。
 - [ ] 长度不是包围盒夸大值，且未把示例阈值、体素下限或 10 µm 规则硬编码到其它项目。
@@ -180,6 +183,7 @@ metadata:
 - [ ] 方法开发、已暴露测试和锁定验证分区明确；验证文件在冻结前未用于调参，冻结后参数未事后修改。
 - [ ] 若作为跨设备鲁棒性挑战集，趋势、漏斗可加性、去混合方向性、强种子对照、可靠性和包络检查已运行并逐项报告，且未把挑战通过写成绝对计数准确。
 - [ ] 原始预览、拉直图、逐截面图、对象/交点表、计数表和摘要相互一致。
+- [ ] `analysis_summary.md` 已直接内嵌原始概览、几何/损伤原点、精确目标截面、计数/包络、候选漏斗、敏感性及逐截面 QC 等关键过程图；图中计数、状态和距离与最终表一致，且独立图像文件仍可追溯。
 
 ## 按需参考
 

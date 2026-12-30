@@ -1,14 +1,16 @@
-# DeepSeek-compatible system prompt: confocal-axon-quantification v1.8.0
+# DeepSeek-compatible system prompt: confocal-axon-quantification v1.9.0
 
 Use the complete method specification below for three-dimensional confocal quantification of regenerating axons. Do not output formal counts from a 2D MIP alone, and do not invent images, evidence, or parameters.
 
-This is the self-contained v1.8.0 DeepSeek/general-harness prompt pack. Appendices A-G expand all references; Appendix H states script contracts. The authoritative files remain the skill directory when a harness can access it.
+This is the self-contained v1.9.0 DeepSeek/general-harness prompt pack. Appendices A-G expand all references; Appendix H states script contracts. The authoritative files remain the skill directory when a harness can access it.
 
 ---
 
 # 三维共聚焦视神经再生轴突定量分析
 
 从三维共聚焦 Z-stack 中按神经弧长统计损伤点后的再生轴突截面交点。该 skill 是可迁移的方法规范，不绑定示例数据的阈值、尺寸或结果。
+
+损伤原点必须用于定义弧长坐标，但不强制作为正式计数截面。近端断端常存在强饱和、组织拥挤和损伤边界混叠；项目可把 `0 µm` 预注册或明确记录为“仅定位/质控、不计数”，此时不得用 0、不可靠计数或普通候选损失代替该决定。
 
 ## 边界
 
@@ -26,10 +28,10 @@ This is the self-contained v1.8.0 DeepSeek/general-harness prompt pack. Appendic
 1. 输入文件、数据格式、选定 series、目标通道，以及 Z、横向和神经走向对应的轴。
 2. 物理体素尺寸及单位；弧长、截面厚度、平滑核、连接距离和长度过滤都必须使用物理单位。
 3. 中心线定义、`s` 的正方向及其近端锚点、损伤原点的确定方法、坐标、来源和不确定度。
-4. 截面距离序列是否包含 `0 µm`，以及是否要求完整截面支撑。
+4. 截面距离序列及 `0 µm` 的角色：`counted_direct`、`excluded_localization_only` 或 `not_assessable`；记录选择依据、正式计数起始距离和是否要求完整截面支撑。若 `0 µm` 仅用于定位/质控，它仍定义 `s_injury` 和后续距离，但必须从正式计数、候选漏斗、参数包络、求和、曲线图和报告结果表中一致剔除，并在配置中单列，不得写成一个计数 0。
 5. 最短合格长度及其指标；分支规则；同一连通域出现多个交点时的拆分、接受或模糊判定规则。
 6. 三维分割的 `T_low/T_high` 与目标截面峰追踪的 `T_weak/T_strong` 分别定义；写明各自作用对象、比较方式、短轨迹候选层，以及是否计入正式计数。
-7. 基础参数、敏感性上下界、可靠性判定策略、质控图、结果表和方法版本。
+7. 基础参数、敏感性上下界、可靠性判定策略、质控图、结果表、最终报告内嵌图和 figure manifest、方法版本。
 8. 跨样本荧光是否经过可审计归一化，以及 `fluorescence_comparability` 状态；记录会影响强度比较的染色/仪器/曝光/增益和采集后处理差异。拍摄日期时间不是通用必填项；只有时间序列、同一视野重复扫描、光漂白实验或用户明确要求时才记录并提供时间/漂白信息。
 9. 几何分辨率来源：中心线、损伤定位、工作带和最终目标截面各自使用的原始或降采样网格；粗几何 MIP 的降采样倍率和物理间距必须传播到几何不确定度，最终三维计数网格不能冒充几何定位分辨率。
 10. 组织带定义如何精确落到每个目标 `s_i` 截面，以及逐距离和整条曲线的可靠性策略；不能用沿 `s` 大尺度平滑的 MIP 掩膜替代精确截面组织证据。
@@ -147,7 +149,7 @@ This is the self-contained v1.8.0 DeepSeek/general-harness prompt pack. Appendic
 
 除逐距离状态外，再给出整条曲线的 `curve_status`。预注册至少一个曲线级门槛（基线建议：`reliable` 距离比例 `<60%`、多数配置不保持预期趋势、或参数包络跨越趋势方向时不得称整条曲线精确）。单个零计数截面即使包络宽度为零，也不自动证明整条曲线可靠；必须结合相邻距离、组织掩膜和曲线级包络判断。
 
-报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离与曲线级可靠性、逐距离漏斗、荧光可比性和几何分辨率限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
+报告必须写明计数定义、`0 µm` 的计数角色及其一致过滤方式、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离与曲线级可靠性、逐距离漏斗、荧光可比性和几何分辨率限制，以及二维/MIP 未用于最终计数的原因。`analysis_summary.md` 必须用相对路径直接内嵌关键过程图，而不是只给文件名索引；至少包括原始/分化概览、中心线与损伤原点、代表或全部精确目标截面、计数与参数包络、候选漏斗、敏感性热图及逐距离 QC。图中状态、计数和距离必须与最终表一致，并保留独立图像文件和 figure manifest。最小表格字段、图集和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
 
 若任务是把多设备数据用作鲁棒性挑战集，而非估计绝对准确度，按 [robustness-challenge.md](references/robustness-challenge.md) 预注册并运行趋势、漏斗可加性、去混合方向性、强种子约束、可靠性/包络一致性和曲线级可用性检查。可用 `scripts/robustness_eval.py` 生成机器可读评估表；结果只能证明流程自洽和失败模式是否被正确识别，不能再标为计数真值验证。
 
@@ -162,6 +164,7 @@ This is the self-contained v1.8.0 DeepSeek/general-harness prompt pack. Appendic
 - [ ] 中心线、方向、损伤原点、弧长和重采样网格已由质控图确认。
 - [ ] 几何定位网格与最终三维检测网格分别记录；降采样几何 MIP 的间距、倍率、不确定度和局部精化结果已报告，未用最终插值网格冒充原始定位分辨率。
 - [ ] 若使用人工红线标注，已保存原标注、唯一性/映射/中心线交点、近端方向依据、标注不确定度和是否进行过梯度精化的证据；标注 JPEG 未被用作定量强度。
+- [ ] `0 µm` 的计数角色已写入配置；若为 `excluded_localization_only`，它仍用于定义 `s_injury`，但已从计数表、漏斗、包络、求和、曲线和 QC 汇总中一致剔除，并单独说明排除依据。
 - [ ] 若使用无人工标记的自动定位，已保存未标注 MIP 输入、自动中心线、方向对比度、特征曲线、损伤峰显著度、置信度/不确定度和 `auto_reliable|auto_approximate|auto_ambiguous`；未把调试用彩色标记当作运行时输入。
 - [ ] 最终资格来自完整三维对象，交点来自目标截面或连续截面证据，MIP 仅用于发现和展示。
 - [ ] 长度不是包围盒夸大值，且未把示例阈值、体素下限或 10 µm 规则硬编码到其它项目。
@@ -180,6 +183,7 @@ This is the self-contained v1.8.0 DeepSeek/general-harness prompt pack. Appendic
 - [ ] 方法开发、已暴露测试和锁定验证分区明确；验证文件在冻结前未用于调参，冻结后参数未事后修改。
 - [ ] 若作为跨设备鲁棒性挑战集，趋势、漏斗可加性、去混合方向性、强种子对照、可靠性和包络检查已运行并逐项报告，且未把挑战通过写成绝对计数准确。
 - [ ] 原始预览、拉直图、逐截面图、对象/交点表、计数表和摘要相互一致。
+- [ ] `analysis_summary.md` 已直接内嵌原始概览、几何/损伤原点、精确目标截面、计数/包络、候选漏斗、敏感性及逐截面 QC 等关键过程图；图中计数、状态和距离与最终表一致，且独立图像文件仍可追溯。
 
 ## 按需参考
 
@@ -332,6 +336,14 @@ foreground = connectivity_propagation(seeds, allowed)
 ```text
 s_i = s_injury + d_i
 ```
+
+`d_i=0 µm` 的角色必须在配置中显式设为以下之一：
+
+- `counted_direct`：损伤原点截面参与正式直接计数，并接受与其它距离相同的支撑、饱和、峰分辨率和可靠性检查；
+- `excluded_localization_only`：损伤原点只用于确定 `s_injury`、方向几何、饱和质控和中心线/组织带复核，不进入正式计数。近端断端严重饱和、组织拥挤或损伤边界混叠使目标截面无法代表可分辨轴突时，项目可在分析配置或用户明确决定中采用此角色；仍须记录排除依据、生效范围和维护 `s_injury` 不变；
+- `not_assessable`：需要计数但证据不足，计数写 `null/NA` 并降级，不得写 0。
+
+`excluded_localization_only` 是报告范围规则，不是把失败点删成缺失值。选定后必须一致地从 `axon_counts_3d.csv`、候选漏斗、参数包络、跨距离求和、趋势/曲线判定、计数图、宽度汇总和正式 QC 汇总中剔除该距离；可以在单独的损伤原点和饱和审计图中保留其观察结果。配置至少记录 `count_injury_origin_plane=false`、`injury_origin_role`、排除距离、正式计数范围/距离数及理由。不得在不同曲线、图或摘要中混用“包含 0 µm”和“排除 0 µm”两种口径。
 
 每个 `s_i` 必须位于有效中心线范围内，且用于连续性判断的邻域 `[s_i - w, s_i + w]` 不得超出有效支撑。不能确认的位置不得用插值或外推补齐：计数列写 `null/NA`，距离状态写 `unreliable`（或单独的 `not_assessable` 状态），并报告缺失支撑范围与比例。不要把缺支撑写成 `0`。
 
@@ -941,6 +953,8 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 
 图只用于质控时也应保存原始未拉伸数据版本，以便复核显示是否制造了视觉信号。
 
+最终 `analysis_summary.md` 必须直接内嵌关键过程图，不能只在文末列文件名。最低应内嵌：原始/分化概览、中心线与损伤原点、阈值/去混合校准截面、计数–距离曲线与参数包络、逐距离候选漏斗、敏感性热图，以及逐距离 QC 图集页面。多页图可按主题嵌入并保留单独 PNG；图题必须说明距离、显示变换、候选颜色/符号和该距离状态。报告中的图、计数、包络、可靠性和正式计数距离数必须由同一版结果表生成；若 `0 µm` 为仅定位/质控截面，它可以在几何/饱和审计图中出现，但不得出现在正式计数曲线、漏斗或参数包络中。建议同时输出 `figure_manifest.csv/.json`，记录 figure_id、路径、输入表/配置、生成脚本或命令、哈希和报告章节。
+
 ## 2. 逐距离复核
 
 每个距离至少记录以下证据：
@@ -951,6 +965,7 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 | `saturated_fraction` | 目标截面相关组织带中饱和像素比例 |
 | `target_section_tissue_fraction`, `candidate_outside_tissue_count`, `tissue_boundary_contact_count` | 精确目标截面的组织支撑、掩膜外候选泄漏和边界接触；粗 MIP 组织带不能替代该证据 |
 | `injury_origin_source`, `s_injury_um`, `injury_uncertainty_um` | 原点来自人工标注、标注+梯度精化还是纯梯度，以及基本不确定度 |
+| `injury_origin_role`, `injury_origin_counted` | `0 µm` 是直接计数、仅用于定位/质控，还是需要计数但不可评估；仅定位时须说明正式计数起始距离及一致剔除范围 |
 | `annotation_status`, `direction_status` | 红线唯一性、映射/交点是否为 `intersection/ambiguous/unmapped`，以及近端方向是否已锚定 |
 | `gradient_support`, `delta_s_vs_annotation_um` | 标注允许区间内是否存在足够梯度、精化移动量；梯度冲突不得覆盖标注 |
 | `auto_injury_status`, `auto_injury_confidence`, `direction_evidence`, `supporting_evidence_count`, `injury_peak_ratio` | 无标记自动模式是否达到 `auto_reliable`、各项方向证据及支持数，以及损伤峰显著度 |
@@ -1027,7 +1042,8 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 - `crossing_qc_3d.png` 或逐距离质控图集：截面交点证据。
 - `overview_3d_markers.png`：原始概览及几何标记。
 - `origin_intensity_gradient.png`：按梯度确定原点时必需。
-- `analysis_summary.md`：方法、参数、结果、限制和文件索引。
+- `analysis_summary.md`：方法、参数、结果、限制、内嵌关键过程图、图题/口径说明和文件索引。
+- `figure_manifest.csv/.json`：报告内嵌图和其它质控图的路径、输入、生成方式、哈希与章节映射。
 
 ## 5. 表格最小字段
 
@@ -1074,7 +1090,7 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 `analysis_summary.md` 应包含：
 
 1. 统计对象是什么：合格三维结构支撑的截面交点，以及分支和膨体规则。
-2. 坐标与距离如何定义：中心线、正方向、`s_injury`、是否包含 `0 µm`、弧长如何转到原图。
+2. 坐标与距离如何定义：中心线、正方向、`s_injury`、`0 µm` 的角色（正式计数、仅定位/质控或不可评估）、正式计数起始距离、一致剔除范围，以及弧长如何转到原图。
 2a. 无人工标记时，自动方向的证据、搜索区间、置信度和降级条件是什么；人工黄/蓝/红标记是否仅用于校准评估而未进入运行时输入。
 3. 三维资格如何得到：体素尺寸、背景/去噪、阈值、闭合、邻接、长度指标和最小长度；若使用强/弱双阈值，写明强种子和弱延伸规则。
 4. 交点如何判定：精确目标截面、物理尺度峰/脊线、非极大值抑制、鞍部显著性、三维标签关联和分支规则；为何面积/粗细没有直接决定计数。
@@ -1088,7 +1104,7 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 11. 荧光可比性及其依据；何时只能比较各数据内部趋势或重采样相对形态而不能比较跨数据绝对值。若为多时间点/复扫实验，再报告时间与曝光历史。
 12. 若使用鲁棒性挑战集，哪些挑战通过、失败或被正确降级；为什么挑战通过不等于计数准确。
 13. 范围限制：未覆盖神经段、外推禁止条件、不可分辨的接触纤维、短轨迹、饱和、拼接和弱信号。
-14. 原始输入未修改以及所有输出、图、配置和版本的文件索引。
+14. 原始输入未修改以及所有输出、图、配置和版本的文件索引；说明哪些关键过程图已内嵌在报告中，并保证图中的计数、包络、状态和距离与正式结果表采用同一口径。
 
 若分析只完成探索预览而非正式三维计数，报告应明确写“未完成正式定量”，不能输出看似最终的整数表。
 
@@ -1460,3 +1476,4 @@ DeepSeek harness reminders:
 - Use the full calibrated 3D volume for final crossings; MIP is geometry/discovery/display evidence only.
 - Keep direct observations, inferred bridges, ambiguity, short tracks, and reliability labels consistent across every table, figure, and summary.
 - Inspect available files and executed outputs; never claim a script, figure, or artifact exists unless it was actually produced.
+- Keep the `0 µm` counting role consistent across formal counts, funnels, envelopes, figures, and the final report; when localization-only, do not encode it as count zero.

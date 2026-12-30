@@ -127,6 +127,14 @@ foreground = connectivity_propagation(seeds, allowed)
 s_i = s_injury + d_i
 ```
 
+`d_i=0 µm` 的角色必须在配置中显式设为以下之一：
+
+- `counted_direct`：损伤原点截面参与正式直接计数，并接受与其它距离相同的支撑、饱和、峰分辨率和可靠性检查；
+- `excluded_localization_only`：损伤原点只用于确定 `s_injury`、方向几何、饱和质控和中心线/组织带复核，不进入正式计数。近端断端严重饱和、组织拥挤或损伤边界混叠使目标截面无法代表可分辨轴突时，项目可在分析配置或用户明确决定中采用此角色；仍须记录排除依据、生效范围和维护 `s_injury` 不变；
+- `not_assessable`：需要计数但证据不足，计数写 `null/NA` 并降级，不得写 0。
+
+`excluded_localization_only` 是报告范围规则，不是把失败点删成缺失值。选定后必须一致地从 `axon_counts_3d.csv`、候选漏斗、参数包络、跨距离求和、趋势/曲线判定、计数图、宽度汇总和正式 QC 汇总中剔除该距离；可以在单独的损伤原点和饱和审计图中保留其观察结果。配置至少记录 `count_injury_origin_plane=false`、`injury_origin_role`、排除距离、正式计数范围/距离数及理由。不得在不同曲线、图或摘要中混用“包含 0 µm”和“排除 0 µm”两种口径。
+
 每个 `s_i` 必须位于有效中心线范围内，且用于连续性判断的邻域 `[s_i - w, s_i + w]` 不得超出有效支撑。不能确认的位置不得用插值或外推补齐：计数列写 `null/NA`，距离状态写 `unreliable`（或单独的 `not_assessable` 状态），并报告缺失支撑范围与比例。不要把缺支撑写成 `0`。
 
 在 `analysis_config.json` 中预定义 `support_domain`（例如完整 `(z,t)` 截面、组织带掩膜或拼接有效区）以及 `s` 窗口半宽 `w`。默认把
