@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this skill in academic work, please cite it using these metadata."
+title: "confocal-axon-quantification"
+abstract: "Historical release v1.0.0 of a reusable agent-skill package for three-dimensional confocal quantification of regenerating axons. Establishes physical arc-length straightening, valid masks, hysteresis 3D segmentation, and exact target-section crossing counts. Defines minimum requirements for parameter sensitivity, QC outputs, and traceable reporting."
+type: software
+version: 1.0.0
+date-released: 2026-12-22
+authors:
+  - name: "The confocal-axon-quantification contributors"
+license: MIT
+keywords:
+  - confocal microscopy
+  - optic nerve regeneration
+  - axon quantification
+  - three-dimensional image analysis
+  - reproducible research
