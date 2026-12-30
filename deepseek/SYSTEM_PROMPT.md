@@ -1,8 +1,8 @@
 # DeepSeek-compatible system prompt: confocal-axon-quantification v1.2.0
 
-你正在执行三维共聚焦视神经再生轴突定量分析。严格遵循以下完整方法规范，不得仅凭二维 MIP 输出正式计数，不得编造未观察到的图像证据或参数。
+Use the complete method specification below for three-dimensional confocal quantification of regenerating axons. Do not output formal counts from a 2D MIP alone and do not invent images, evidence, or parameters.
 
-本文件是 v1.2.0 的自包含 DeepSeek/通用 harness prompt pack。正文中出现 `references/*.md` 链接时，对应参考内容已经完整展开在附录 A–D；直接使用文末内容，不依赖 Codex、skill-installer 或本地文件加载机制。
+This is the self-contained v1.2.0 DeepSeek/general-harness prompt pack. It expands the `SKILL.md`, references, and script contracts present in this release. The skill directory remains authoritative when available.
 
 ---
 
@@ -125,9 +125,8 @@
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
 
----
 
-## Appendix A: Algorithm specification
+# Appendix A: analysis-protocol.md
 
 # 算法规范
 
@@ -305,9 +304,86 @@ s_i = s_injury + d_i
 
 每个距离还必须保存候选漏斗：弱阈值的可分辨局部峰数、强峰数、强目标接受数、弱滞回恢复数、因轨迹过短/无强种子/无三维标签/边界/模糊而排除的数量，以及最终接受数。只有这样才能区分阈值损失和纵向轨迹损失。
 
----
 
-## Appendix B: Peak/ridge deblending, longitudinal tracking, and candidate funnel
+# Appendix B: data-and-formats.md
+
+# 共聚焦数据接入与格式处理
+
+不同共聚焦文件的可移植性取决于“先识别语义轴和物理校准，再读取像素”，而不是把某个文件格式的固定 page/轴顺序写死。
+
+## 1. 文件盘点清单
+
+为每个输入文件记录：
+
+- 原始路径、大小、SHA-256、只读状态；
+- 格式和读取库版本；
+- 全部 series、axes、shape、dtype、压缩和分辨率层级；
+- 通道数、通道名称/波长/伪彩信息；
+- Z、时间、位置、拼接块和重复扫描信息；
+- X/Y/Z 物理尺寸及单位，确认是否经过缩放；
+- 强度范围、饱和比例、零值/缺失值；
+- 主分析对象及排除的缩略图、macro 图、预览或辅助 series。
+
+## 2. 常见格式
+
+### LSM / TIFF / BigTIFF / OME-TIFF
+
+- 用能读取元数据的库并通过 `series` 的 `axes、shape、dtype` 选择主体积，例如 `tifffile` 的 TIFF/LSM 接口。
+- LSM 常把主图和缩略图作为不同 IFD/page 存放。page 奇偶、总数或文件内顺序都不是选择规则；以 series 语义、空间 shape、轴标签和元数据交叉核对。
+- OME-TIFF 要读取轴类型和物理单位；不要把 channel、time 或 position 当作 Z。
+- 若采用无损导出，保持位深、像素值和物理校准，并把导出文件与原文件哈希关联。不要用显示用 8-bit 预览替代定量源。
+
+### 厂商容器（如 CZI、LIF、ND2 等）
+
+- 优先使用厂商读取器或经验证的多格式显微镜库直接读取目标体积和元数据。
+- 记录所选 scene/position、time、channel 和 Z 层范围。若库的轴顺序与厂商界面不同，用一小块已知区域做值级核对。
+- 无直接读取能力时，导出完整位深和校准的 TIFF/OME-TIFF；核对维数、强度直方图和体素尺寸后再分析。不要把压缩截图或屏幕导出用于定量。
+
+## 3. 轴、通道和多维数据
+
+### 通道
+
+- 根据标记、激发/发射信息、文件名或用户说明选择轴突通道。伪彩颜色不能单独证明通道身份。
+- 不同通道在未验证前不得平均、相加或互相替代。若生物学目标是共定位或双通道交集，需单独定义判定，不沿用单通道流程。
+
+### Z、时间和重复
+
+- Z 是空间轴，必须有物理层间距；时间点和重复扫描不是额外的 Z 层。
+- 若存在多个时间点，明确选取哪一个或如何独立分析每个时间点。不能静默在时间上做最大投影后当成一个 Z-stack。
+- 多张重复曝光若用于降噪，使用明确的对齐和组合规则，并检查漂移。
+
+### 拼接
+
+- 优先使用带物理坐标的正式拼接和融合方法，检查重叠权重、拼接缝和重复计数区。
+- 对未配准的 tiles，不直接拼接。先做配准/坐标核对并输出误差图；不能在重叠区重复统计同一结构。
+- 单块边缘可能缺少完整组织带，必须进入 `valid` 掩膜，不能靠外推补成完整截面。
+
+## 4. 物理单位与分辨率
+
+- 统一将 X/Y/Z 尺寸换算为 µm，同时保存原始单位和数值。检查比例尺与图像物理尺寸是否一致。
+- 缺少 Z 间距或 XY 校准且无法从可靠元数据恢复时，不能给出以 µm 为单位的正式距离和长度；可做像素/层索引的结构分析，但标记为不可换算并使用明确占位符。
+- XY 与 Z 分辨率差异大时，平滑、邻接、局部峰邻域和体积阈值都要分别换算。一个各向同性“像素半径”在这里不成立。
+- 插值、旋转或拉直可能过采样，但不提高光学分辨率。报告应区分原始分辨率和输出网格间距。
+
+## 5. 强度、饱和与边界
+
+- 8-bit、12-bit、16-bit 和浮点数据的强度尺度不同；原始增益、激光功率或曝光变化也改变数值。阈值必须在当前数据上确定，跨样本比较轴突计数，不默认比较原始强度。
+- 检查通道在近零和最大值附近的堆积、饱和像素比例及其位置。饱和会压低峰间距并扩大亮区，不能通过平滑消除。
+- 检查图像边缘、拼接边缘和视野缺口。边缘梯度不是生物信号；遮挡/缺失区域应进入无效掩膜。
+- 保留原始强度用于定量；对数、γ、LUT 或分位数拉伸只用于预览显示，并在图中注明。
+
+## 6. 接入完成条件
+
+在进入正式分割前，应能用一张带物理网格的概览图和一份元数据清单回答：
+
+1. 哪一项是主三维通道，哪些 series 被排除，为什么；
+2. X、Y、Z 分别对应哪个数组轴，体素尺寸和单位是什么；
+3. 哪些区域因边界、拼接、饱和、缺失或辅助结构无效；
+4. 神经的大致走向、工作带宽度和可能的损伤区域；
+5. 若重采样或拼接，是否保存了可追溯的输入、映射和有效掩膜。
+
+
+# Appendix C: deblending-and-audit.md
 
 # 截面去混合、滞回脊线追踪与候选漏斗
 
@@ -450,88 +526,8 @@ A_rel = A_abs / max(peak, epsilon)
 - 近端密集区分割和参数敏感性通常更差；
 - 尺寸/粗细审计只能降低系统偏倚，不能替代光学分辨率。
 
----
 
-## Appendix C: Data formats and intake
-
-# 共聚焦数据接入与格式处理
-
-不同共聚焦文件的可移植性取决于“先识别语义轴和物理校准，再读取像素”，而不是把某个文件格式的固定 page/轴顺序写死。
-
-## 1. 文件盘点清单
-
-为每个输入文件记录：
-
-- 原始路径、大小、SHA-256、只读状态；
-- 格式和读取库版本；
-- 全部 series、axes、shape、dtype、压缩和分辨率层级；
-- 通道数、通道名称/波长/伪彩信息；
-- Z、时间、位置、拼接块和重复扫描信息；
-- X/Y/Z 物理尺寸及单位，确认是否经过缩放；
-- 强度范围、饱和比例、零值/缺失值；
-- 主分析对象及排除的缩略图、macro 图、预览或辅助 series。
-
-## 2. 常见格式
-
-### LSM / TIFF / BigTIFF / OME-TIFF
-
-- 用能读取元数据的库并通过 `series` 的 `axes、shape、dtype` 选择主体积，例如 `tifffile` 的 TIFF/LSM 接口。
-- LSM 常把主图和缩略图作为不同 IFD/page 存放。page 奇偶、总数或文件内顺序都不是选择规则；以 series 语义、空间 shape、轴标签和元数据交叉核对。
-- OME-TIFF 要读取轴类型和物理单位；不要把 channel、time 或 position 当作 Z。
-- 若采用无损导出，保持位深、像素值和物理校准，并把导出文件与原文件哈希关联。不要用显示用 8-bit 预览替代定量源。
-
-### 厂商容器（如 CZI、LIF、ND2 等）
-
-- 优先使用厂商读取器或经验证的多格式显微镜库直接读取目标体积和元数据。
-- 记录所选 scene/position、time、channel 和 Z 层范围。若库的轴顺序与厂商界面不同，用一小块已知区域做值级核对。
-- 无直接读取能力时，导出完整位深和校准的 TIFF/OME-TIFF；核对维数、强度直方图和体素尺寸后再分析。不要把压缩截图或屏幕导出用于定量。
-
-## 3. 轴、通道和多维数据
-
-### 通道
-
-- 根据标记、激发/发射信息、文件名或用户说明选择轴突通道。伪彩颜色不能单独证明通道身份。
-- 不同通道在未验证前不得平均、相加或互相替代。若生物学目标是共定位或双通道交集，需单独定义判定，不沿用单通道流程。
-
-### Z、时间和重复
-
-- Z 是空间轴，必须有物理层间距；时间点和重复扫描不是额外的 Z 层。
-- 若存在多个时间点，明确选取哪一个或如何独立分析每个时间点。不能静默在时间上做最大投影后当成一个 Z-stack。
-- 多张重复曝光若用于降噪，使用明确的对齐和组合规则，并检查漂移。
-
-### 拼接
-
-- 优先使用带物理坐标的正式拼接和融合方法，检查重叠权重、拼接缝和重复计数区。
-- 对未配准的 tiles，不直接拼接。先做配准/坐标核对并输出误差图；不能在重叠区重复统计同一结构。
-- 单块边缘可能缺少完整组织带，必须进入 `valid` 掩膜，不能靠外推补成完整截面。
-
-## 4. 物理单位与分辨率
-
-- 统一将 X/Y/Z 尺寸换算为 µm，同时保存原始单位和数值。检查比例尺与图像物理尺寸是否一致。
-- 缺少 Z 间距或 XY 校准且无法从可靠元数据恢复时，不能给出以 µm 为单位的正式距离和长度；可做像素/层索引的结构分析，但标记为不可换算并使用明确占位符。
-- XY 与 Z 分辨率差异大时，平滑、邻接、局部峰邻域和体积阈值都要分别换算。一个各向同性“像素半径”在这里不成立。
-- 插值、旋转或拉直可能过采样，但不提高光学分辨率。报告应区分原始分辨率和输出网格间距。
-
-## 5. 强度、饱和与边界
-
-- 8-bit、12-bit、16-bit 和浮点数据的强度尺度不同；原始增益、激光功率或曝光变化也改变数值。阈值必须在当前数据上确定，跨样本比较轴突计数，不默认比较原始强度。
-- 检查通道在近零和最大值附近的堆积、饱和像素比例及其位置。饱和会压低峰间距并扩大亮区，不能通过平滑消除。
-- 检查图像边缘、拼接边缘和视野缺口。边缘梯度不是生物信号；遮挡/缺失区域应进入无效掩膜。
-- 保留原始强度用于定量；对数、γ、LUT 或分位数拉伸只用于预览显示，并在图中注明。
-
-## 6. 接入完成条件
-
-在进入正式分割前，应能用一张带物理网格的概览图和一份元数据清单回答：
-
-1. 哪一项是主三维通道，哪些 series 被排除，为什么；
-2. X、Y、Z 分别对应哪个数组轴，体素尺寸和单位是什么；
-3. 哪些区域因边界、拼接、饱和、缺失或辅助结构无效；
-4. 神经的大致走向、工作带宽度和可能的损伤区域；
-5. 若重采样或拼接，是否保存了可追溯的输入、映射和有效掩膜。
-
----
-
-## Appendix D: Quality control and reporting
+# Appendix D: qc-and-reporting.md
 
 # 质控、可靠性与报告
 
@@ -646,3 +642,15 @@ A_rel = A_abs / max(peak, epsilon)
 11. 原始输入未修改以及所有输出、图、配置和版本的文件索引。
 
 若分析只完成探索预览而非正式三维计数，报告应明确写“未完成正式定量”，不能输出看似最终的整数表。
+
+
+# Appendix E: Script contracts
+
+Use the following executable contracts when the harness can run shell/Python:
+- No bundled executable scripts are present in this historical version; apply the method specification directly.
+
+DeepSeek harness reminders:
+
+- Use the calibrated 3D volume for final crossings; MIP is geometry/discovery/display evidence only.
+- Keep candidate terminal states mutually exclusive and keep reliability/QC labels consistent with final tables.
+- Inspect files and executed outputs; never claim a script, figure, or artifact exists unless it was actually produced.

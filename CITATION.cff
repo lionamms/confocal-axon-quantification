@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this skill in academic work, please cite it using these metadata."
 title: "confocal-axon-quantification"
-abstract: "A reusable dual-format agent instruction package for three-dimensional confocal quantification of regenerating axons along a curved nerve."
+abstract: "Historical release v1.2.0 of a reusable agent-skill package for three-dimensional confocal quantification of regenerating axons. Adds physical-scale non-maximum suppression, saddle prominence, and target-section peak/ridge deblending. Adds strong-seed/weak-extension tracking, mutually exclusive candidate states, short-track candidates, and apparent-width audits."
 type: software
 version: 1.2.0
 date-released: 2026-12-22

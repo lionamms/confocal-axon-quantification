@@ -1,53 +1,63 @@
-# DeepSeek harness 安装说明
+# DeepSeek / 通用 harness 安装说明（v1.2.0）
 
-本目录提供不依赖 Codex `skill-installer` 的通用 prompt pack。它不能保证所有名为 DeepSeek 的 harness 都能自动发现；安装方式取决于 harness 是否支持 system prompt、自定义 Agent、知识文件或原生 plugin manifest。
+[English](#english) | [中文](#chinese)
 
-## 文件
+<a id="chinese"></a>
+## 中文
 
-- `SYSTEM_PROMPT.md`：自包含版本，已展开 `SKILL.md` 和全部参考文件；只支持单段系统提示时使用这个文件。
-- Release 压缩包中的 `references/`：与主 skill 目录中的参考文件相同；harness 支持按需读取本地文档时使用。
+本目录提供不依赖 OpenAI 专有 API 的通用 prompt pack。`SYSTEM_PROMPT.md` 自包含 v1.2.0 的 `SKILL.md`、实际参考文件和脚本契约。
 
-## 安装
+### 文件
 
-### 自定义 Agent 或系统提示
+- `SYSTEM_PROMPT.md`：v1.2.0 自包含系统提示。
+- `references/analysis-protocol.md`
+- `references/data-and-formats.md`
+- `references/deblending-and-audit.md`
+- `references/qc-and-reporting.md`
+- 本版本没有捆绑可执行脚本。
 
-1. 打开 DeepSeek harness 的 Agent、System Prompt 或 Instructions 设置。
-2. 导入 `SYSTEM_PROMPT.md`，或将其完整内容粘贴到系统提示区域。
-3. 确认 harness 允许读取输入数据、运行代码并写入文件。
+### 安装与调用
 
-### 文件或知识库模式
-
-如果 harness 支持项目知识文件，可将整个目录加入其知识源，并把 `SYSTEM_PROMPT.md` 设为入口文档。
-
-### 原生 plugin 或 manifest 模式
-
-如果 harness 要求 `manifest.json`、`agent.yaml` 或其它包清单，请使用该 harness 官方文档或已有 skill 示例中的 schema。本目录没有假设一个不存在的 DeepSeek 通用 manifest。
-
-## 调用
-
-加载 prompt 后，用普通语言描述分析任务：
+1. 导入或粘贴 `SYSTEM_PROMPT.md` 到 DeepSeek harness 的系统提示或 Agent 指令。
+2. 若 harness 允许读取文件或运行 Python，同时提供 `confocal-axon-quantification/` 目录并开放 shell 工具。
+3. 确认 harness 可以读取输入数据、写入分析文件并查看 QC 图像；只有聊天能力的模型不能执行正式三维定量。
 
 ```text
-严格使用 confocal-axon-quantification prompt pack 分析以下共聚焦数据：
-
-文件路径：
+严格使用 confocal-axon-quantification v1.2.0 prompt pack 分析以下共聚焦数据：
+输入文件：
 目标通道：
-损伤原点：
+损伤原点（如有）：
 距离序列：
-最短合格长度：
+最短合格长度（如有）：
 输出目录：
 ```
 
-如果只提供原始数据路径和实验目标，prompt 会先要求盘点格式、轴、通道、物理校准和有效区域。
+<a id="english"></a>
+## English
 
-## 能力要求
+This directory provides a general prompt pack with no OpenAI-specific API dependency. `SYSTEM_PROMPT.md` is self-contained for v1.2.0 and expands the `SKILL.md`, references, and script contracts actually present in this tag.
 
-该 prompt pack 只提供方法指令。真正完成分析还要求 harness 能：
+### Files
 
-- 读取 LSM、TIFF、OME-TIFF 或经无损导出的三维共聚焦数据；
-- 运行 Python 或等价分析程序；
-- 查看质控图像；
-- 写入分析配置、表格、图像和报告；
-- 提供足够的 CPU、内存和磁盘空间。
+- `SYSTEM_PROMPT.md`: self-contained v1.2.0 system prompt.
+- `references/analysis-protocol.md`
+- `references/data-and-formats.md`
+- `references/deblending-and-audit.md`
+- `references/qc-and-reporting.md`
+- This version has no bundled executable scripts.
 
-只有聊天能力而没有文件或代码工具的 harness，只能用于方案讨论，不能执行正式三维定量。
+### Install and invoke
+
+1. Import or paste `SYSTEM_PROMPT.md` into the DeepSeek harness system prompt or agent instructions.
+2. If the harness can read files or run Python, also expose the `confocal-axon-quantification/` directory and a shell tool.
+3. Confirm that the harness can read input data, write analysis files, and inspect QC images. A chat-only model cannot execute formal 3D quantification.
+
+```text
+Use the confocal-axon-quantification v1.2.0 prompt pack to analyze this confocal dataset:
+Input file:
+Target channel:
+Injury origin (if known):
+Distance sequence:
+Minimum qualified length (if specified):
+Output directory:
+```

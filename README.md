@@ -1,118 +1,189 @@
 # confocal-axon-quantification
 
-面向弯曲神经三维共聚焦 Z-stack 的再生轴突定量分析 skill。它规定如何根据物理弧长拉直神经、建立三维信号、分割合格结构、在目标截面计数，并输出参数敏感性和可追溯质控。
+[中文](#chinese) | [English](#english)
 
-项目采用双格式发布：
+Current version / 当前版本：**v1.2.0**
 
-- **Codex skill**：保留 `SKILL.md + references/` 的渐进披露结构；
-- **DeepSeek prompt pack**：把完整方法合并为单个 `SYSTEM_PROMPT.md`，适用于支持自定义系统提示或 Agent 的 DeepSeek harness。
+### 发布版本 / Releases
 
-该 package 是可迁移的方法规范，不包含原始显微镜数据，也不绑定特定样本的强度阈值、体素尺寸或最短长度。
+| Version | Focus | Release |
+|---|---|---|
+| v1.9.0 | Injury-origin counting policy, embedded report figures, latent continuity, faithful streaming | [v1.9.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.9.0) |
+| v1.8.0 | Faithful streaming, latent continuity, dropout benchmark, and v2 validation | [v1.8.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.8.0) |
+| v1.7.1 | Robustness challenge, exact-section tissue evidence, geometry provenance, and curve-level reliability | [v1.7.1](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.7.1) |
+| v1.6.1 | Marker-free automatic direction/injury localization and coordinate-equivariance regression | [v1.6.1](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.6.1) |
+| v1.5.0 | Manual injury annotation, direction anchoring, and bounded refinement | [v1.5.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.5.0) |
+| v1.4.0 | Explicit calibration, terminal-status funnel, reliability policy, and reader compatibility | [v1.4.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.4.0) |
+| v1.3.0 | Multi-format confocal reader and calibrated ZYX extraction | [v1.3.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.3.0) |
+| **v1.2.0** | Target-section deblending, strong/weak tracking, and candidate funnel | [v1.2.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.2.0) |
+| v1.1.0 | DeepSeek/general-harness prompt pack | [v1.1.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.1.0) |
+| v1.0.1 | Public metadata, license, citation, and data-safety cleanup | [v1.0.1](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.0.1) |
+| v1.0.0 | Initial 3D quantification workflow, sensitivity, QC, and traceable reporting | [v1.0.0](https://github.com/lionamms/confocal-axon-quantification/releases/tag/v1.0.0) |
 
-## 适用边界
+<a id="chinese"></a>
+## 中文
 
-- 适用于具有真实 Z 维度、物理体素尺寸和可用通道信息的 LSM、TIFF、OME-TIFF 或其它共聚焦体积数据。
-- 最终计数单位是“合格三维信号支撑的截面交点数”，不是二维 MIP 峰数，也不是简单的三维连通域数量。
-- 只有 MIP、单张切片或缺少物理校准的数据不能用于正式微米级定量。
+`confocal-axon-quantification` 是面向弯曲神经三维共聚焦 Z-stack 的可复用分析 skill。它按物理弧长拉直神经，在三维信号中确认目标截面交点，并输出质控、可靠性和可追溯报告。本仓库不包含原始显微镜数据，也不绑定某一项目的强度阈值、体素尺寸、最短长度或损伤形态。
 
-完整方法入口见 [SKILL.md](confocal-axon-quantification/SKILL.md)。
+### v1.2.0 能力
 
-## Codex 安装
+- 增加物理尺度非极大值抑制、鞍部显著性和目标截面峰/脊线去混叠。
+- 增加强种子—弱延伸轨迹、互斥候选终态、短轨迹候选和表观宽度审计。
 
-使用 `skill-installer`：
+### 适用边界
 
-```powershell
-python <skill-installer路径>\scripts\install-skill-from-github.py `
-  --repo lionamms/confocal-axon-quantification `
-  --path confocal-axon-quantification `
+- 最终定量必须使用具有真实 Z 维度和可验证物理校准的三维体积。
+- MIP 只用于几何、发现和展示；最终交点必须在原始三维体积的目标截面或连续截面上确认。
+- 计数对象是合格三维信号支撑的目标截面可分辨交点，不等同于连通域数、二维峰数或互不接触的独立轴突数。
+- 所有阈值、长度、过滤和 QC 政策必须按当前数据和项目问题标定，不继承其它样本常数。
+
+### 仓库结构
+
+```text
+confocal-axon-quantification/
+├── SKILL.md
+├── references/
+│   ├── analysis-protocol.md
+│   ├── data-and-formats.md
+│   ├── deblending-and-audit.md
+│   └── qc-and-reporting.md
+deepseek/
+├── README.md
+└── SYSTEM_PROMPT.md
+```
+
+方法入口见 [SKILL.md](confocal-axon-quantification/SKILL.md)。DeepSeek/通用 harness 的自包含 prompt pack 见 [deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md)，安装说明见 [deepseek/README.md](deepseek/README.md)。
+
+### 安装
+
+```bash
+python <skill-installer>/scripts/install-skill-from-github.py \
+  --repo lionamms/confocal-axon-quantification \
+  --path confocal-axon-quantification \
   --ref v1.2.0
 ```
 
-也可以手动克隆并复制：
+或手动克隆：
 
-```powershell
-git clone --branch v1.2.0 `
-  https://github.com/lionamms/confocal-axon-quantification.git `
-  confocal-axon-quantification-repo
-Copy-Item `
-  .\confocal-axon-quantification-repo\confocal-axon-quantification `
-  "$HOME\.codex\skills\confocal-axon-quantification" `
-  -Recurse
+```bash
+git clone --branch v1.2.0 \
+  https://github.com/lionamms/confocal-axon-quantification.git
+cp -R confocal-axon-quantification/confocal-axon-quantification \
+  "$HOME/.codex/skills/confocal-axon-quantification"
 ```
 
-安装后，skill 会在下一轮对话中可用。
+### Python 依赖
 
-## DeepSeek harness 安装
+基础依赖：
 
-DeepSeek 模型本身不安装 skill；是否支持自动发现取决于具体 harness。项目提供不依赖 Codex 机制的通用 prompt pack：
+```bash
+pip install numpy pillow scipy tifffile
+```
 
-- 单文件版本：[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md)
-- 安装说明：[deepseek/README.md](deepseek/README.md)
-- Release 压缩包：[confocal-axon-quantification-deepseek-v1.2.0.zip](https://github.com/lionamms/confocal-axon-quantification/releases/download/v1.2.0/confocal-axon-quantification-deepseek-v1.2.0.zip)
+本版本无捆绑多格式 reader 脚本，输入需先整理为可验证校准的 TIFF/OME-TIFF 等格式。
 
-如果 harness 支持自定义 Agent 或 system prompt，可将 `SYSTEM_PROMPT.md` 导入或粘贴到对应配置中。若 harness 只支持多文件知识库，可把 Release 压缩包中的 `references/` 一并加入。若 harness 使用自己的 plugin/manifest 规范，仍需按该 harness 的 schema 添加原生适配文件；本仓库不伪造未经验证的 manifest。
+### 快速使用
 
-## 使用
+1. 按 `SKILL.md` 及 `references/` 的方法规范配置输入、参数、质控输出和报告。
 
-Codex 中：
+完整流程、阈值和输出契约以 [SKILL.md](confocal-axon-quantification/SKILL.md) 及实际 `references/`、`scripts/` 为准。
+
+### 主要输出
+
+正式分析应保存输入哈希、reader 版本、分析配置、有效掩膜、中心线和损伤原点依据、三维对象与轨迹、精确截面候选及互斥漏斗、参数敏感性、可靠性、质控图和可追溯摘要。版本特有的输出见能力列表及参考文件。
+
+### DeepSeek 与通用 harness
+
+[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md) 已同步到 v1.2.0，展开该版本实际包含的 `SKILL.md`、参考文件和脚本契约，不依赖 OpenAI 专有 API。支持 system prompt 的 DeepSeek 模型可导入该文件；能执行 shell/Python 的 harness 还可同时提供 `confocal-axon-quantification/` 目录。
+
+### 数据与隐私
+
+不要提交未公开的原始或派生显微图像、患者/动物/实验标识、本地路径、访问令牌或密码。提交前应人工检查暂存内容。
+
+### 引用与许可证
+
+引用信息见 [CITATION.cff](CITATION.cff)，版本历史见 [CHANGELOG.md](CHANGELOG.md)。本项目采用 [MIT License](LICENSE)。
+
+<a id="english"></a>
+## English
+
+`confocal-axon-quantification` is a reusable analysis skill for 3D confocal Z-stacks of curved nerves. It straightens the nerve by physical arc length, confirms target-section crossings within 3D signal, and produces QC, reliability evidence, and a traceable report. The repository contains no raw microscopy data and does not hard-code project-specific intensity thresholds, voxel sizes, minimum lengths, or injury morphology.
+
+### Capabilities in v1.2.0
+
+- Adds physical-scale non-maximum suppression, saddle prominence, and target-section peak/ridge deblending.
+- Adds strong-seed/weak-extension tracking, mutually exclusive candidate states, short-track candidates, and apparent-width audits.
+
+### Scope and limitations
+
+- Final quantification requires a true 3D volume with validated physical calibration.
+- MIPs are used only for geometry, discovery, and visualization; final crossings must be confirmed in the original 3D volume.
+- The counted object is a resolvable target-section crossing supported by qualified 3D signal, not a connected-component count, 2D peak count, or number of mutually non-touching axons.
+- All thresholds, lengths, filters, and QC policies must be calibrated to the current data and project; no sample-specific constants are inherited.
+
+### Repository layout
 
 ```text
-使用 $confocal-axon-quantification 分析以下共聚焦数据：
-
-文件路径：
-目标通道：
-损伤原点：坐标 / ROI / 独立标记通道 / 按强度下降推断
-距离序列：是否包含 0 µm，以及间隔
-中心线来源：
-最短合格长度：
-输出目录：
+confocal-axon-quantification/
+├── SKILL.md
+├── references/
+│   ├── analysis-protocol.md
+│   ├── data-and-formats.md
+│   ├── deblending-and-audit.md
+│   └── qc-and-reporting.md
+deepseek/
+├── README.md
+└── SYSTEM_PROMPT.md
 ```
 
-DeepSeek harness 中可使用普通语言触发已加载的 prompt：
+Start with [SKILL.md](confocal-axon-quantification/SKILL.md). A synchronized self-contained v1.2.0 prompt pack is available at [deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md), with installation notes in [deepseek/README.md](deepseek/README.md).
 
-```text
-严格使用 confocal-axon-quantification prompt pack 分析以下共聚焦数据：
+### Installation
 
-文件路径：
-目标通道：
-损伤原点：
-距离序列：
-最短合格长度：
-输出目录：
+```bash
+python <skill-installer>/scripts/install-skill-from-github.py \
+  --repo lionamms/confocal-axon-quantification \
+  --path confocal-axon-quantification \
+  --ref v1.2.0
 ```
 
-不知道全部参数时，只需提供原始文件路径和实验目标。skill 会先检查格式、series、轴、通道、体素尺寸、强度范围和有效区域，再确定哪些信息必须由用户补充。
+Or clone and copy manually:
 
-## 主要交付
+```bash
+git clone --branch v1.2.0 \
+  https://github.com/lionamms/confocal-axon-quantification.git
+cp -R confocal-axon-quantification/confocal-axon-quantification \
+  "$HOME/.codex/skills/confocal-axon-quantification"
+```
 
-正式分析应生成：
+### Python dependencies
 
-- 数据与参数配置；
-- 三维对象和全部候选交点表；
-- 每个距离的强目标、弱滞回恢复、短轨迹、无强种子、边界、拒绝和模糊候选漏斗；
-- 目标截面峰/脊线去混合、鞍部显著性、表观宽度和粗细分层审计；
-- 每个距离的计数及参数敏感性包络；
-- 原始概览、拉直图、损伤原点依据和逐截面质控；
-- 说明计数定义、分支规则、长度过滤、不确定性和范围限制的分析摘要。
+Core dependencies:
 
-去混合和轨迹追踪规则见 [deblending-and-audit.md](confocal-axon-quantification/references/deblending-and-audit.md)，输出字段与质控要求见 [qc-and-reporting.md](confocal-axon-quantification/references/qc-and-reporting.md)。
+```bash
+pip install numpy pillow scipy tifffile
+```
 
-## 数据与隐私
+This version has no bundled multi-format reader script; provide validated calibrated TIFF/OME-TIFF or equivalent input.
 
-不要把以下内容提交到公开仓库：
+### Quick start
 
-- 未公开的原始或派生显微图像；
-- 临床样本、患者、动物或实验记录标识；
-- 个人目录、内网地址、访问令牌或密码。
+1. Follow `SKILL.md` and `references/` to configure inputs, parameters, QC outputs, and reporting.
 
-仓库的 `.gitignore` 默认排除常见原始显微镜格式和本地工作目录，但提交前仍应人工检查暂存内容。
+The authoritative workflow, thresholds, and output contracts remain [SKILL.md](confocal-axon-quantification/SKILL.md) plus the actual `references/` and `scripts/` in this tag.
 
-## 版本与变更
+### Main deliverables
 
-当前发布版本为 `v1.2.0`。版本遵循语义化规则：新增方法层或兼容格式提升 minor 版本，不兼容的输入输出或契约变化提升 major 版本，文档和元数据修复使用 patch 版本。
+Formal analyses should preserve input hashes, reader versions, the analysis configuration, valid masks, centerline and injury-origin evidence, 3D components and tracks, exact-section candidates and the mutually exclusive funnel, sensitivity results, reliability evidence, QC images, and a traceable summary. Version-specific artifacts are listed in the capabilities section and references.
 
-变更记录见 [CHANGELOG.md](CHANGELOG.md)，引用信息见 [CITATION.cff](CITATION.cff)。
+### DeepSeek and general harnesses
 
-## 许可证
+[deepseek/SYSTEM_PROMPT.md](deepseek/SYSTEM_PROMPT.md) is synchronized to v1.2.0 and expands the `SKILL.md`, references, and script contracts actually present in this tag without OpenAI-specific APIs. DeepSeek models with a system-prompt interface can import it directly; harnesses with shell/Python tools should also expose the `confocal-axon-quantification/` directory.
 
-本仓库采用 [MIT License](LICENSE)。
+### Data and privacy
+
+Do not commit unpublished raw or derived microscopy images, patient/animal/experiment identifiers, local paths, access tokens, or passwords. Staged content should still be reviewed manually.
+
+### Citation and license
+
+See [CITATION.cff](CITATION.cff) and [CHANGELOG.md](CHANGELOG.md). This repository is released under the [MIT License](LICENSE).
