@@ -166,3 +166,38 @@
 14. 原始输入未修改以及所有输出、图、配置和版本的文件索引。
 
 若分析只完成探索预览而非正式三维计数，报告应明确写“未完成正式定量”，不能输出看似最终的整数表。
+
+## 7. 潜在连续性、推断桥接与冻结验证字段（v1.8）
+
+使用潜在连续性模型时，除现有字段外必须输出并区分：
+
+| 文件/字段 | 最低要求 |
+|---|---|
+| `observed_segments.csv` | `segment_id, s_start_um, s_end_um, start/end_z/t, orientation, observed_support_um, strong_seed_count, median_width*, risk_free` |
+| `latent_gaps.csv` | `from_segment, to_segment, gap_um, transverse_um, orientation_cosine, width/peak compatibility, gap_posterior, bridge_status` |
+| `latent_tracks.csv` | `path_id, segment_ids, latent_path_length_um, observed_support_um, visible_coverage_fraction, gap_count, max_gap_um, min_gap_posterior, strong_seed_count` |
+| `crossings_v2.csv` | `crossing_type` 必须为 `observed_direct_crossing` 或 `inferred_bridged_crossing`；模糊连接另表 |
+| `counts_by_distance_and_tier.csv` | 每个长度层级分别给 `observed_direct_count`、`inferred_bridged_count` 和显式总数 |
+| `gap_model.json` | 锚规则、正/负配对、可识别性、搜索网格、回退状态；不得把不可识别模型写成经验分布 |
+| `benchmark_metrics.json` | 轨迹级 train/test、桥接检出、总体/困难负对照错误率、空隙/SNR/目标位于空隙内外分层 |
+| `v2_freeze_manifest.sha256` | 方法版本、开发数据哈希、验证文件锁定哈希、代码/配置/模型哈希 |
+
+可靠性至少增加：
+
+- `inferred_crossing_fraction`：推断桥接占对应报告层的比例；
+- `bridge_ambiguous_count/fraction`；
+- `visible_coverage_fraction` 和 `observed_support_um` 的低尾分布；
+- `min/median_gap_posterior`；
+- `gap_model_identifiability`；
+- `interface_dtype_preserved`、`streaming_hash`、`memory_strategy`。
+
+结果解释必须分别给出：
+
+1. 直接观察到目标截面峰的数量；
+2. 因可接受示踪空隙而推断穿过的数量；
+3. 模糊桥接和低覆盖候选数量；
+4. 每个预注册长度层级的直接、推断和显式合计；
+5. 合成 dropout 的技术指标及其“不等于生物学敏感度”的限制；
+6. 验证执行状态、生物学验证状态和已暴露数据限制。
+
+没有独立时间序列、谱系/顺行追踪或正交连续性证据时，报告必须写 `biological_validation_pending`，不得写“已确认再生轴突数”或“生物学最优长度已验证”。

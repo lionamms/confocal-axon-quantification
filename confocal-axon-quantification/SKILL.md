@@ -1,8 +1,8 @@
 ---
 name: confocal-axon-quantification
-description: Inspect and analyze 3D laser-scanning confocal stacks of curved nerves, including multi-format metadata intake and normalized ZYX extraction with explicit calibration status for LSM, TIFF, OME-TIFF, CZI, LIF, ND2, and OIF/OIB, followed by hysteresis segmentation, ridge deblending, strong/weak longitudinal tracking, sensitivity analysis, candidate-funnel QC, traceable reporting, and cross-device robustness challenge evaluation. Do not use it for MIP-only images or generic cell/particle counts.
+description: Inspect and analyze 3D laser-scanning confocal stacks of curved nerves, including multi-format metadata intake, explicit calibration, lossless streaming for large or mosaic data, hysteresis segmentation, ridge deblending, strong/weak tracking, latent-continuity modeling with probabilistic tracer-dropout bridging, separate observed and inferred crossings, sensitivity analysis, candidate-funnel QC, development/validation freezing, traceable reporting, and cross-device robustness challenge evaluation. Do not use it for MIP-only images or generic cell/particle counts.
 metadata:
-  version: "1.7.1"
+  version: "1.8.0"
   short-description: 三维共聚焦视神经再生轴突定量分析
 ---
 
@@ -15,6 +15,8 @@ metadata:
 - 输入的最终定量依据必须是具有 Z 维度且 X/Y/Z 物理体素尺寸均可验证为正值的体积数据。只有 MIP、单张切片、缺失/未验证物理校准的数据只能用于预览；`extract` 成功或生成 sidecar 不等于校准完成，正式计数前必须检查 `calibration_status`/`quantification_ready` 或在外部记录可审计的人工校准依据。
 - 该方法计数的是沿神经走向由合格三维信号支撑的截面交点，不等同于连通域数量，也不等同于三维空间中互不接触的“独立轴突”数量。
 - 跨设备或不同采集条件的数据只有在物理配准和荧光可比性得到证明后才能比较绝对计数；否则只能作为鲁棒性挑战集，检验各数据内部的相对弧长趋势、漏斗、去混合、可靠性和参数包络是否自洽。挑战集结果不是计数准确度的真值验证。
+- 物理轴突连续性、可见示踪信号连续性和目标截面直接观察是三个不同概念。示踪剂不足、表达差异、淬灭或采样可造成可见空隙；概率桥接只能产生“潜在连续轨迹/推断交点”，不得伪装为直接观察交点或生物学真值。
+- 方法开发分区、已暴露工程/压力测试分区和锁定外部验证分区必须分开。验证文件在方法冻结前不得用于阈值、长度、桥接或可靠性调参；冻结后修改方法必须升版本并使用新的验证分区。
 - 原始文件始终只读。配置、派生体积、标签、表格和质控图写入工作目录，最终结果写入输出目录。
 
 ## 定量契约
@@ -31,6 +33,10 @@ metadata:
 8. 跨样本荧光是否经过可审计归一化，以及 `fluorescence_comparability` 状态；记录会影响强度比较的染色/仪器/曝光/增益和采集后处理差异。拍摄日期时间不是通用必填项；只有时间序列、同一视野重复扫描、光漂白实验或用户明确要求时才记录并提供时间/漂白信息。
 9. 几何分辨率来源：中心线、损伤定位、工作带和最终目标截面各自使用的原始或降采样网格；粗几何 MIP 的降采样倍率和物理间距必须传播到几何不确定度，最终三维计数网格不能冒充几何定位分辨率。
 10. 组织带定义如何精确落到每个目标 `s_i` 截面，以及逐距离和整条曲线的可靠性策略；不能用沿 `s` 大尺度平滑的 MIP 掩膜替代精确截面组织证据。
+11. 是否允许潜在连续轨迹和概率示踪空隙：可见片段定义、高置信锚片段规则、空隙特征、桥接后验、竞争/模糊连接、经验 gap 模型是否可识别，以及不可识别时的预注册回退网格。不得把某项目的最大空隙或桥接阈值写成通用常量。
+12. 直接观察与推断桥接的结果契约：`observed_direct_crossing`、`inferred_bridged_crossing`、`bridge_ambiguous`、低覆盖候选和拒绝层必须分开报告；未预注册时不得生成混合二者的单一整数。
+13. 长度报告必须区分潜在路径长度、可见支撑长度、可见覆盖率和无间隙长度；可同时报告多个预注册长度层级。没有独立时间/谱系/正交连续性证据时，不得把某一长度称为生物学最优。
+14. 开发/验证冻结状态：方法版本、数据角色、是否已暴露、哈希清单、禁止事后调参规则，以及验证失败的记录方式。
 
 能从元数据或用户材料中无歧义确定的内容直接采用并记录。只有选择会改变生物学解释或输出范围、且无法从现有材料判断时，才向用户提出一个聚焦的问题。
 
@@ -40,7 +46,7 @@ metadata:
 
 优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸、`calibration_status` 和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出归一化 `(Z,Y,X)` `.npy` 和 sidecar，并在正式定量前确认 `calibration_status=calibrated` 且 `quantification_ready=true`；否则只作预览或按人工可审计校准显式覆盖。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
 
-记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域；同时记录与当前样本相关的染色/成像强度条件。series 选择需区分 raw、deconvolved、merged、未融合 tile、thumbnail、macro、phase 和重复处理副本；名称相近时保留取舍理由，不能只凭 `recommended_series`。对无法整体载入的大体积，优先按 Z 平面或 tile 流式读取，并保存流式 MIP/拉直网格的来源信息；不得把低内存降采样结果误写成原始全分辨率结果。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。没有经验证的荧光归一化时，`fluorescence_comparability=not_established`，只能比较重采样后的相对形态/趋势或各样本内部趋势，不能比较跨样本绝对计数和原始强度。若存在多时间点、同一视野重复扫描或明确的光漂白/衰减实验，另按其 T 轴和曝光历史处理。细节见 [data-and-formats.md](references/data-and-formats.md)。
+记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域；同时记录与当前样本相关的染色/成像强度条件。series 选择需区分 raw、deconvolved、merged、未融合 tile、thumbnail、macro、phase 和重复处理副本；名称相近时保留取舍理由，不能只凭 `recommended_series`。对无法整体载入的大体积，优先按 Z 平面或 tile 流式读取，并保存流式 MIP/拉直网格的来源信息；不得把低内存降采样结果误写成原始全分辨率结果。流式处理必须保持输入 dtype，禁止为便利将 `uint16` 隐式转成 `uint8`；直方图、MIP、tile 融合和沿中心线重采样应分块或逐 Z/逐 `s` 执行，并记录内存策略、每层 dtype/shape/min/max 和流式输出哈希。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。没有经验证的荧光归一化时，`fluorescence_comparability=not_established`，只能比较重采样后的相对形态/趋势或各样本内部趋势，不能比较跨样本绝对计数和原始强度。若存在多时间点、同一视野重复扫描或明确的光漂白/衰减实验，另按其 T 轴和曝光历史处理。细节见 [data-and-formats.md](references/data-and-formats.md)。
 
 ### 2. 建立神经几何并确定损伤原点
 
@@ -75,6 +81,17 @@ metadata:
 5. 合格长度使用沿 `s` 的真实占用长度：最长连续占用 `s` 层、骨架/图路径长度，或二者中预先指定的一种。若允许短间隙后使用纵向图路径长度，必须证明路径边确实存在于允许间隙内，并同时报告占用层数、无间隙最长长度和最大内部间隙；无路径证据的包围盒跨度不能代替长度。
 6. 项目要求 `≥10 µm` 时再应用该下限；否则使用本项目标定的数值。低于主长度下限但具有可分辨峰和三维信号支持的短轨迹，应保存为单独候选层，不得静默丢弃，也不得在未说明生物学依据时并入正式轴突数。
 
+#### 4.1 潜在连续轨迹与示踪空隙
+
+当生物学轴突预期连续而可见示踪信号可能断续时，增加独立的潜在连续性层：
+
+1. 先不作桥接，保存所有无桥接的 `observed_segment` 及端点、切线、峰/强种子、宽度、局部信噪比、三维标签和风险标志。
+2. 高置信长片段可作为锚估计示踪空隙，但必须排除饱和、接缝和边界风险，并按空间块而非相邻点拆分。若没有足够的唯一正配对，输出 `gap_model_not_identifiable`，不得人为产生经验最大空隙。
+3. 候选桥接边至少记录空隙长度、Z–横向偏移、切线夹角、宽度/强度相容性、局部信噪比、竞争连接和风险。采用多假设轨迹图、HMM 或经验证的等价方法；近等竞争连接必须保留为 `bridge_ambiguous`。
+4. 间隙桥接必须用合成 dropout/负对照或独立连续证据校准桥接检出率和错误桥接率。高置信长片段上的人工 dropout 只能证明技术恢复能力，不能表述为生物学敏感度。
+5. 每个潜在路径分别保存 `latent_path_length_um`、`observed_support_um`、`visible_coverage_fraction`、强种子数、每个空隙的后验和最大空隙。长度过滤不能接纳“少量亮点加很长低覆盖空隙”的路径。
+6. 关闭/移除必要强种子的阴性对照若仍产生接受潜在路径或推断桥接，该样本方法执行失败；不得只删除异常距离。
+
 保存每个三维对象的体素体积、物理长度、`s` 范围、合格状态、接触/合并标志和边界接触情况。
 
 ### 5. 在目标截面计数
@@ -89,6 +106,18 @@ metadata:
 
 1. **三维信号资格层**：用滞回分割的合格三维结构提供整体有效信号支持，防止把背景伪影或孤立噪声当作轴突。
 2. **目标截面分辨层**：在精确 `s_i` 的 `(z,t)` 平面按物理尺度检测局部峰或脊线。用非极大值抑制避免同一峰的重复点；用峰间鞍部深度或等效地形显著性区分可分辨多峰与宽单峰、肩峰和噪声。不得使用截面面积、粗细或亮度单独决定“一根还是多根”。同时记录不同物理轴上的表观宽度，用于粗细偏倚审计，而不是面积过滤。
+
+#### 5.1 直接观察层与推断桥接层
+
+目标截面在示踪空隙内时，可用两侧高置信片段和概率桥接推断潜在轴突穿过。但这必须作为单独结果层：
+
+1. `observed_direct_crossing`：目标截面本身存在通过资格检查的可分辨信号峰；
+2. `inferred_bridged_crossing`：目标截面在可接受的示踪空隙中，由路径两端和桥接后验推断；
+3. `bridge_ambiguous`：存在多个近等连接，不能唯一确定拓扑；
+4. `short_or_low_coverage_candidate`：路径或峰值存在但可见支撑/覆盖率不足；
+5. `rejected`：阴性对照、无效支撑、风险或证据不足。
+
+直接观察数、推断桥接数和其合计分别保存。未在分析配置中预注册组合口径时，不得把推断层并入“直接观察轴突数”；报告图必须区分二者。推断穿越不得用于通过“目标截面组织内直接峰”检查，只能进入潜在轴突候选层。
 
 对每个候选交点：
 
@@ -114,11 +143,15 @@ metadata:
 
 开始分割前在配置中写明可靠性策略，包括允许的有效支撑、饱和/边界污染、未决 `ambiguous` 比例、单弱事件影响和参数包络判据。对每个距离按该策略给出 `reliable`、`approximate` 或 `unreliable` 并列出证据。有效支撑缺失、强饱和或边界主导、合并对象无法拆分、结果依赖单个弱事件或参数包络改变解释时，应降级并解释；不得只凭计数大小判定可靠性。支撑不足时计数用空值而不是 `0`。
 
+若使用潜在连续性模型，可靠性还必须纳入 `inferred_crossing_fraction`、`bridge_ambiguous_fraction`、桥接后验/可见覆盖率分布、空隙模型是否可识别和输入接口保真状态。计数主要由推断桥接或长空隙支撑时应降级，不能仅凭基础整数小或大决定。经验 gap 分布与合成 dropout 回退必须明确区分；合成指标不得写成生物学敏感度。
+
 除逐距离状态外，再给出整条曲线的 `curve_status`。预注册至少一个曲线级门槛（基线建议：`reliable` 距离比例 `<60%`、多数配置不保持预期趋势、或参数包络跨越趋势方向时不得称整条曲线精确）。单个零计数截面即使包络宽度为零，也不自动证明整条曲线可靠；必须结合相邻距离、组织掩膜和曲线级包络判断。
 
 报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离与曲线级可靠性、逐距离漏斗、荧光可比性和几何分辨率限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
 
 若任务是把多设备数据用作鲁棒性挑战集，而非估计绝对准确度，按 [robustness-challenge.md](references/robustness-challenge.md) 预注册并运行趋势、漏斗可加性、去混合方向性、强种子约束、可靠性/包络一致性和曲线级可用性检查。可用 `scripts/robustness_eval.py` 生成机器可读评估表；结果只能证明流程自洽和失败模式是否被正确识别，不能再标为计数真值验证。
+
+潜在连续性、示踪空隙和直接/推断穿越的完整定义见 [latent-continuity.md](references/latent-continuity.md)。开发/验证冻结和合成 dropout 规则见同一文件；不要将项目开发样本的桥接阈值、覆盖率或长度层级写成通用常量。
 
 ## 完成前检查
 
@@ -140,6 +173,11 @@ metadata:
 - [ ] 候选在精确目标截面上属于组织内；已报告组织边界接触/掩膜外泄漏比例，未用沿 `s` 大尺度平滑 MIP 带代替截面组织证据。
 - [ ] 参数敏感性包络和可靠性理由已逐距离报告，不将它表述为置信区间。
 - [ ] 已分别报告逐距离与曲线级可靠性；低可靠距离比例、零计数截面和包络是否足以阻止整条曲线的精确解释已明确说明。
+- [ ] 若使用潜在连续性模型，已先保存无桥接可见片段；桥接边、强种子移除阴性对照、空隙模型可识别性、合成 dropout 和错误桥接审查完整。
+- [ ] `observed_direct_crossing`、`inferred_bridged_crossing`、`bridge_ambiguous` 和低覆盖候选分开；未把推断穿越混入直接观察整数或生物学真值。
+- [ ] 潜在路径长度、可见支撑、覆盖率和空隙后验同时报告；未用少量亮点加长空隙制造轴突，未将某项目长度层级写成通用最优长度。
+- [ ] 大体积/多 tile/`uint16` 已使用保真流式接口；每 Z 的 dtype/shape/min/max 和流式输出哈希可追溯，未隐式降位或全量直方图溢出。
+- [ ] 方法开发、已暴露测试和锁定验证分区明确；验证文件在冻结前未用于调参，冻结后参数未事后修改。
 - [ ] 若作为跨设备鲁棒性挑战集，趋势、漏斗可加性、去混合方向性、强种子对照、可靠性和包络检查已运行并逐项报告，且未把挑战通过写成绝对计数准确。
 - [ ] 原始预览、拉直图、逐截面图、对象/交点表、计数表和摘要相互一致。
 
@@ -150,9 +188,14 @@ metadata:
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
 - 多设备鲁棒性挑战集、荧光可比性和曲线级判定：[robustness-challenge.md](references/robustness-challenge.md)
+- 潜在连续轨迹、概率示踪空隙、直接/推断穿越和开发/验证冻结：[latent-continuity.md](references/latent-continuity.md)
 - 人工损伤标注、方向锚定、梯度精化及跨坐标等变测试：[injury-origin.md](references/injury-origin.md)
 - 多格式元数据盘点与带校准状态检查的 ZYX 体积提取：`scripts/confocal_io.py`
 - 红色人工损伤线检测、坐标映射与中心线求交：`scripts/injury_annotation.py`
 - 无人工标记 MIP 的自动中心线、近端方向和损伤原点推断：`scripts/auto_injury.py`
 - 自动方向在旋转、镜像、转置、强度缩放和重采样下的坐标回归：`scripts/direction_regression.py`
 - 趋势、漏斗、去混合方向性、强种子约束和可靠性/包络的挑战集评估：`scripts/robustness_eval.py`
+- 保真流式读取大体积 CZI/mosaic、MIP 和 dtype/哈希审计：`scripts/streaming_confocal_io.py`
+- 合成 tracer dropout 与桥接负对照基准：`scripts/gap_dropout_benchmark.py`
+- 冻结边模型下的潜在路径、直接/推断穿越应用：`scripts/latent_track_v2.py`
+- 潜在连续性结果、漏斗守恒、直接/推断分离和阴性对照校验：`scripts/validate_v2_artifacts.py`

@@ -100,3 +100,15 @@ python scripts/robustness_eval.py \
 - 不能为了让所有设备趋势一致而针对单个数据手调阈值、长度或掩膜。
 - 跨设备挑战通过不替代独立准确度验证；还需要合成曲线栈、盲法人工截面标记、重复采集和误差统计。
 - 任何参数包络仍只是预定义算法配置的敏感性范围，不是置信区间。
+
+## 5. 潜在连续性挑战（v1.8）
+
+若挑战方法使用概率示踪空隙桥接，跨数据趋势、漏斗和可靠性必须对以下报告层分别计算或明确合计口径：
+
+- `observed_direct_crossing`；
+- `inferred_bridged_crossing`；
+- `bridge_ambiguous`；
+- `short_or_low_coverage_candidate`；
+- `rejected`。
+
+直接观察、推断和合计的方向性不必相同；只看合计趋势通过不能证明直接观察层稳定。还应比较各数据的 `inferred_crossing_fraction`、可见覆盖率、桥接后验、空隙模型可识别性和错误桥接负对照。一个数据集空隙模型不可识别时仍可作为技术压力测试，但不得把回退网格下的趋势通过写成经验 dropout 或生物学准确度验证。完整定义见 [latent-continuity.md](latent-continuity.md)。

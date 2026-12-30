@@ -216,3 +216,14 @@ accepted_total = accepted_strong_target + accepted_weak_hysteresis_recovered
 
 每个距离还必须保存两类漏斗证据。第一阶段是允许重叠的发现层计数：低于弱阈值的局部峰估计、弱阈值可分辨峰、强峰、进入任一纵向轨迹的峰；这些数字用于说明信号在哪一层消失，不相加为候选总数。第二阶段是互斥的 `terminal_status` 计数（见 6.5），其和必须等于候选总数，并分别给出强目标接受数和弱滞回恢复数。只有这样才能区分阈值损失、纵向轨迹损失和归属损失。
 
+## 8. 潜在连续性与推断穿越（v1.8）
+
+可见片段记作 `O_i`，候选桥接边记作 `e=(O_i,O_j)` 且有后验 `p(e)`。一组高概率、通过竞争检查的边构成潜在路径：
+
+```text
+L_latent = sum(observed_support(O_i)) + sum(gap(e))
+coverage = sum(observed_support(O_i)) / L_latent
+```
+
+只有图中确实存在边和片段节点时才按上式计数；不能用两端坐标直接替代。目标截面存在直接峰时只进入 `observed_direct_crossing`；目标落在可接受空隙内且两侧路径成立时只进入 `inferred_bridged_crossing`。两者以及 `bridge_ambiguous` 必须分开，未预注册不得合并为直接轴突整数。完整规则见 [latent-continuity.md](latent-continuity.md)。
+

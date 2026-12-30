@@ -134,3 +134,17 @@ OME 和 ImageJ 物理尺寸只接受能明确换算为 µm 的单位；遇到无
 5. 若重采样或拼接，是否保存了可追溯的输入、映射和有效掩膜；
 6. 主体积是否为 raw/merged series，哪些处理副本/tile/thumbnail 被排除；
 7. 荧光归一化依据与 `fluorescence_comparability` 是否允许跨数据比较绝对值；若不允许，报告是否已把任务限定为各数据内部趋势/重采样相对形态或鲁棒性挑战集。拍摄日期仅作为可选实验历史，不设为通用必填项。
+
+## 7. 大体积、`uint16` 与 CZI mosaic 的保真流式接口（v1.8）
+
+全量读取后隐式升为 `float32`、全量 `int64` 直方图或把 `uint16` 转为 `uint8` 都不是可接受的通用接口。执行大体积或 mosaic 时应：
+
+1. 先读 metadata，区分 `M=1` 已融合画布和 `M>1` 原始 mosaic；
+2. `M>1` 按 Z 调用 reader 的物理 mosaic 支持（如 `aicspylibczi.read_mosaic`），单画布按 Z 调用 `read_image(Z=...)`；逐层断言 dtype 和 YX shape 未改变；
+3. MIP、直方图、非零层计数和流式哈希按 Z 累积；`mip_max` 保持输入整数 dtype，显示才允许 8-bit 缩放；
+4. 中心线拉直按 `s` 层插值，不创建全量 `float32` 原始卷；Otsu/阈值统计可从流式拉直子卷或分块统计得到；
+5. 保存每 Z 的 dtype/min/max/shape、流式输出 SHA-256、内存策略、tile bounding boxes、重叠/缺口和 axis coverage；
+6. 分块/流式结果与短序列全量读取实现做值级一致性测试；任何显式降位必须命名 preview，不得用于定量或阈值校准；
+7. CZI `M>1 + uint16` 在正式定量前必须通过 tile 坐标、融合覆盖、位深和流式哈希审计。不能把单 tile canvas 当完整神经。
+
+可执行参考：`scripts/streaming_confocal_io.py`。

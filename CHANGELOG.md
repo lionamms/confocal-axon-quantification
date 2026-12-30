@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.8.0] - 2026-12-30
+
+### Added
+
+- Faithful streaming CZI/mosaic interface with per-Z dtype/min/max/hash audit and no implicit integer downcast.
+- Latent-continuity workflow separating observed segments, inferred bridged crossings, ambiguous bridges, and low-coverage candidates.
+- Synthetic dropout benchmark and v2 validation tools for latent tracks and funnel invariants.
+- Synchronized v1.8.0 DeepSeek/general-harness prompt pack.
+
+### Changed
+
+- Direct observed crossings are never mixed with long-gap inferred crossings without an explicit length-tier contract.
+- Empirical gap models must be identifiable; otherwise `gap_model_not_identifiable` is reported.
+- Updated bilingual README, DeepSeek instructions, citation metadata, and skill version.
+
 ## [1.7.1] - 2026-12-30
 
 ### Added

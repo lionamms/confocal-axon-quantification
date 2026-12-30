@@ -1,18 +1,10 @@
-﻿# DeepSeek-compatible system prompt: confocal-axon-quantification v1.7.1
-
-
+# DeepSeek-compatible system prompt: confocal-axon-quantification v1.8.0
 
 Use the complete method specification below for three-dimensional confocal quantification of regenerating axons. Do not output formal counts from a 2D MIP alone, and do not invent images, evidence, or parameters.
 
-
-
-This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Reference files are expanded in Appendices A-F, and script contracts are in Appendix G. When the harness can access the bundled scripts, use confocal_io.py, injury_annotation.py, auto_injury.py, direction_regression.py, and robustness_eval.py. Marker-free runtime inference uses only an unannotated grayscale MIP as geometric evidence; final quantification still requires the calibrated 3D volume. Acquisition date is not a general required field; time/exposure history is used only for time series, repeat scans, photobleaching studies, or explicit user requests.
-
-
+This is the self-contained v1.8.0 DeepSeek/general-harness prompt pack. Appendices A-G expand all references; Appendix H states script contracts. The authoritative files remain the skill directory when a harness can access it.
 
 ---
-
-
 
 # 三维共聚焦视神经再生轴突定量分析
 
@@ -23,6 +15,8 @@ This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Referenc
 - 输入的最终定量依据必须是具有 Z 维度且 X/Y/Z 物理体素尺寸均可验证为正值的体积数据。只有 MIP、单张切片、缺失/未验证物理校准的数据只能用于预览；`extract` 成功或生成 sidecar 不等于校准完成，正式计数前必须检查 `calibration_status`/`quantification_ready` 或在外部记录可审计的人工校准依据。
 - 该方法计数的是沿神经走向由合格三维信号支撑的截面交点，不等同于连通域数量，也不等同于三维空间中互不接触的“独立轴突”数量。
 - 跨设备或不同采集条件的数据只有在物理配准和荧光可比性得到证明后才能比较绝对计数；否则只能作为鲁棒性挑战集，检验各数据内部的相对弧长趋势、漏斗、去混合、可靠性和参数包络是否自洽。挑战集结果不是计数准确度的真值验证。
+- 物理轴突连续性、可见示踪信号连续性和目标截面直接观察是三个不同概念。示踪剂不足、表达差异、淬灭或采样可造成可见空隙；概率桥接只能产生“潜在连续轨迹/推断交点”，不得伪装为直接观察交点或生物学真值。
+- 方法开发分区、已暴露工程/压力测试分区和锁定外部验证分区必须分开。验证文件在方法冻结前不得用于阈值、长度、桥接或可靠性调参；冻结后修改方法必须升版本并使用新的验证分区。
 - 原始文件始终只读。配置、派生体积、标签、表格和质控图写入工作目录，最终结果写入输出目录。
 
 ## 定量契约
@@ -39,6 +33,10 @@ This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Referenc
 8. 跨样本荧光是否经过可审计归一化，以及 `fluorescence_comparability` 状态；记录会影响强度比较的染色/仪器/曝光/增益和采集后处理差异。拍摄日期时间不是通用必填项；只有时间序列、同一视野重复扫描、光漂白实验或用户明确要求时才记录并提供时间/漂白信息。
 9. 几何分辨率来源：中心线、损伤定位、工作带和最终目标截面各自使用的原始或降采样网格；粗几何 MIP 的降采样倍率和物理间距必须传播到几何不确定度，最终三维计数网格不能冒充几何定位分辨率。
 10. 组织带定义如何精确落到每个目标 `s_i` 截面，以及逐距离和整条曲线的可靠性策略；不能用沿 `s` 大尺度平滑的 MIP 掩膜替代精确截面组织证据。
+11. 是否允许潜在连续轨迹和概率示踪空隙：可见片段定义、高置信锚片段规则、空隙特征、桥接后验、竞争/模糊连接、经验 gap 模型是否可识别，以及不可识别时的预注册回退网格。不得把某项目的最大空隙或桥接阈值写成通用常量。
+12. 直接观察与推断桥接的结果契约：`observed_direct_crossing`、`inferred_bridged_crossing`、`bridge_ambiguous`、低覆盖候选和拒绝层必须分开报告；未预注册时不得生成混合二者的单一整数。
+13. 长度报告必须区分潜在路径长度、可见支撑长度、可见覆盖率和无间隙长度；可同时报告多个预注册长度层级。没有独立时间/谱系/正交连续性证据时，不得把某一长度称为生物学最优。
+14. 开发/验证冻结状态：方法版本、数据角色、是否已暴露、哈希清单、禁止事后调参规则，以及验证失败的记录方式。
 
 能从元数据或用户材料中无歧义确定的内容直接采用并记录。只有选择会改变生物学解释或输出范围、且无法从现有材料判断时，才向用户提出一个聚焦的问题。
 
@@ -48,7 +46,7 @@ This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Referenc
 
 优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸、`calibration_status` 和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出归一化 `(Z,Y,X)` `.npy` 和 sidecar，并在正式定量前确认 `calibration_status=calibrated` 且 `quantification_ready=true`；否则只作预览或按人工可审计校准显式覆盖。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
 
-记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域；同时记录与当前样本相关的染色/成像强度条件。series 选择需区分 raw、deconvolved、merged、未融合 tile、thumbnail、macro、phase 和重复处理副本；名称相近时保留取舍理由，不能只凭 `recommended_series`。对无法整体载入的大体积，优先按 Z 平面或 tile 流式读取，并保存流式 MIP/拉直网格的来源信息；不得把低内存降采样结果误写成原始全分辨率结果。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。没有经验证的荧光归一化时，`fluorescence_comparability=not_established`，只能比较重采样后的相对形态/趋势或各样本内部趋势，不能比较跨样本绝对计数和原始强度。若存在多时间点、同一视野重复扫描或明确的光漂白/衰减实验，另按其 T 轴和曝光历史处理。细节见 [data-and-formats.md](references/data-and-formats.md)。
+记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域；同时记录与当前样本相关的染色/成像强度条件。series 选择需区分 raw、deconvolved、merged、未融合 tile、thumbnail、macro、phase 和重复处理副本；名称相近时保留取舍理由，不能只凭 `recommended_series`。对无法整体载入的大体积，优先按 Z 平面或 tile 流式读取，并保存流式 MIP/拉直网格的来源信息；不得把低内存降采样结果误写成原始全分辨率结果。流式处理必须保持输入 dtype，禁止为便利将 `uint16` 隐式转成 `uint8`；直方图、MIP、tile 融合和沿中心线重采样应分块或逐 Z/逐 `s` 执行，并记录内存策略、每层 dtype/shape/min/max 和流式输出哈希。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。没有经验证的荧光归一化时，`fluorescence_comparability=not_established`，只能比较重采样后的相对形态/趋势或各样本内部趋势，不能比较跨样本绝对计数和原始强度。若存在多时间点、同一视野重复扫描或明确的光漂白/衰减实验，另按其 T 轴和曝光历史处理。细节见 [data-and-formats.md](references/data-and-formats.md)。
 
 ### 2. 建立神经几何并确定损伤原点
 
@@ -83,6 +81,17 @@ This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Referenc
 5. 合格长度使用沿 `s` 的真实占用长度：最长连续占用 `s` 层、骨架/图路径长度，或二者中预先指定的一种。若允许短间隙后使用纵向图路径长度，必须证明路径边确实存在于允许间隙内，并同时报告占用层数、无间隙最长长度和最大内部间隙；无路径证据的包围盒跨度不能代替长度。
 6. 项目要求 `≥10 µm` 时再应用该下限；否则使用本项目标定的数值。低于主长度下限但具有可分辨峰和三维信号支持的短轨迹，应保存为单独候选层，不得静默丢弃，也不得在未说明生物学依据时并入正式轴突数。
 
+#### 4.1 潜在连续轨迹与示踪空隙
+
+当生物学轴突预期连续而可见示踪信号可能断续时，增加独立的潜在连续性层：
+
+1. 先不作桥接，保存所有无桥接的 `observed_segment` 及端点、切线、峰/强种子、宽度、局部信噪比、三维标签和风险标志。
+2. 高置信长片段可作为锚估计示踪空隙，但必须排除饱和、接缝和边界风险，并按空间块而非相邻点拆分。若没有足够的唯一正配对，输出 `gap_model_not_identifiable`，不得人为产生经验最大空隙。
+3. 候选桥接边至少记录空隙长度、Z–横向偏移、切线夹角、宽度/强度相容性、局部信噪比、竞争连接和风险。采用多假设轨迹图、HMM 或经验证的等价方法；近等竞争连接必须保留为 `bridge_ambiguous`。
+4. 间隙桥接必须用合成 dropout/负对照或独立连续证据校准桥接检出率和错误桥接率。高置信长片段上的人工 dropout 只能证明技术恢复能力，不能表述为生物学敏感度。
+5. 每个潜在路径分别保存 `latent_path_length_um`、`observed_support_um`、`visible_coverage_fraction`、强种子数、每个空隙的后验和最大空隙。长度过滤不能接纳“少量亮点加很长低覆盖空隙”的路径。
+6. 关闭/移除必要强种子的阴性对照若仍产生接受潜在路径或推断桥接，该样本方法执行失败；不得只删除异常距离。
+
 保存每个三维对象的体素体积、物理长度、`s` 范围、合格状态、接触/合并标志和边界接触情况。
 
 ### 5. 在目标截面计数
@@ -97,6 +106,18 @@ This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Referenc
 
 1. **三维信号资格层**：用滞回分割的合格三维结构提供整体有效信号支持，防止把背景伪影或孤立噪声当作轴突。
 2. **目标截面分辨层**：在精确 `s_i` 的 `(z,t)` 平面按物理尺度检测局部峰或脊线。用非极大值抑制避免同一峰的重复点；用峰间鞍部深度或等效地形显著性区分可分辨多峰与宽单峰、肩峰和噪声。不得使用截面面积、粗细或亮度单独决定“一根还是多根”。同时记录不同物理轴上的表观宽度，用于粗细偏倚审计，而不是面积过滤。
+
+#### 5.1 直接观察层与推断桥接层
+
+目标截面在示踪空隙内时，可用两侧高置信片段和概率桥接推断潜在轴突穿过。但这必须作为单独结果层：
+
+1. `observed_direct_crossing`：目标截面本身存在通过资格检查的可分辨信号峰；
+2. `inferred_bridged_crossing`：目标截面在可接受的示踪空隙中，由路径两端和桥接后验推断；
+3. `bridge_ambiguous`：存在多个近等连接，不能唯一确定拓扑；
+4. `short_or_low_coverage_candidate`：路径或峰值存在但可见支撑/覆盖率不足；
+5. `rejected`：阴性对照、无效支撑、风险或证据不足。
+
+直接观察数、推断桥接数和其合计分别保存。未在分析配置中预注册组合口径时，不得把推断层并入“直接观察轴突数”；报告图必须区分二者。推断穿越不得用于通过“目标截面组织内直接峰”检查，只能进入潜在轴突候选层。
 
 对每个候选交点：
 
@@ -122,11 +143,15 @@ This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Referenc
 
 开始分割前在配置中写明可靠性策略，包括允许的有效支撑、饱和/边界污染、未决 `ambiguous` 比例、单弱事件影响和参数包络判据。对每个距离按该策略给出 `reliable`、`approximate` 或 `unreliable` 并列出证据。有效支撑缺失、强饱和或边界主导、合并对象无法拆分、结果依赖单个弱事件或参数包络改变解释时，应降级并解释；不得只凭计数大小判定可靠性。支撑不足时计数用空值而不是 `0`。
 
+若使用潜在连续性模型，可靠性还必须纳入 `inferred_crossing_fraction`、`bridge_ambiguous_fraction`、桥接后验/可见覆盖率分布、空隙模型是否可识别和输入接口保真状态。计数主要由推断桥接或长空隙支撑时应降级，不能仅凭基础整数小或大决定。经验 gap 分布与合成 dropout 回退必须明确区分；合成指标不得写成生物学敏感度。
+
 除逐距离状态外，再给出整条曲线的 `curve_status`。预注册至少一个曲线级门槛（基线建议：`reliable` 距离比例 `<60%`、多数配置不保持预期趋势、或参数包络跨越趋势方向时不得称整条曲线精确）。单个零计数截面即使包络宽度为零，也不自动证明整条曲线可靠；必须结合相邻距离、组织掩膜和曲线级包络判断。
 
 报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离与曲线级可靠性、逐距离漏斗、荧光可比性和几何分辨率限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
 
 若任务是把多设备数据用作鲁棒性挑战集，而非估计绝对准确度，按 [robustness-challenge.md](references/robustness-challenge.md) 预注册并运行趋势、漏斗可加性、去混合方向性、强种子约束、可靠性/包络一致性和曲线级可用性检查。可用 `scripts/robustness_eval.py` 生成机器可读评估表；结果只能证明流程自洽和失败模式是否被正确识别，不能再标为计数真值验证。
+
+潜在连续性、示踪空隙和直接/推断穿越的完整定义见 [latent-continuity.md](references/latent-continuity.md)。开发/验证冻结和合成 dropout 规则见同一文件；不要将项目开发样本的桥接阈值、覆盖率或长度层级写成通用常量。
 
 ## 完成前检查
 
@@ -148,6 +173,11 @@ This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Referenc
 - [ ] 候选在精确目标截面上属于组织内；已报告组织边界接触/掩膜外泄漏比例，未用沿 `s` 大尺度平滑 MIP 带代替截面组织证据。
 - [ ] 参数敏感性包络和可靠性理由已逐距离报告，不将它表述为置信区间。
 - [ ] 已分别报告逐距离与曲线级可靠性；低可靠距离比例、零计数截面和包络是否足以阻止整条曲线的精确解释已明确说明。
+- [ ] 若使用潜在连续性模型，已先保存无桥接可见片段；桥接边、强种子移除阴性对照、空隙模型可识别性、合成 dropout 和错误桥接审查完整。
+- [ ] `observed_direct_crossing`、`inferred_bridged_crossing`、`bridge_ambiguous` 和低覆盖候选分开；未把推断穿越混入直接观察整数或生物学真值。
+- [ ] 潜在路径长度、可见支撑、覆盖率和空隙后验同时报告；未用少量亮点加长空隙制造轴突，未将某项目长度层级写成通用最优长度。
+- [ ] 大体积/多 tile/`uint16` 已使用保真流式接口；每 Z 的 dtype/shape/min/max 和流式输出哈希可追溯，未隐式降位或全量直方图溢出。
+- [ ] 方法开发、已暴露测试和锁定验证分区明确；验证文件在冻结前未用于调参，冻结后参数未事后修改。
 - [ ] 若作为跨设备鲁棒性挑战集，趋势、漏斗可加性、去混合方向性、强种子对照、可靠性和包络检查已运行并逐项报告，且未把挑战通过写成绝对计数准确。
 - [ ] 原始预览、拉直图、逐截面图、对象/交点表、计数表和摘要相互一致。
 
@@ -158,15 +188,21 @@ This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Referenc
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
 - 多设备鲁棒性挑战集、荧光可比性和曲线级判定：[robustness-challenge.md](references/robustness-challenge.md)
+- 潜在连续轨迹、概率示踪空隙、直接/推断穿越和开发/验证冻结：[latent-continuity.md](references/latent-continuity.md)
 - 人工损伤标注、方向锚定、梯度精化及跨坐标等变测试：[injury-origin.md](references/injury-origin.md)
 - 多格式元数据盘点与带校准状态检查的 ZYX 体积提取：`scripts/confocal_io.py`
 - 红色人工损伤线检测、坐标映射与中心线求交：`scripts/injury_annotation.py`
 - 无人工标记 MIP 的自动中心线、近端方向和损伤原点推断：`scripts/auto_injury.py`
 - 自动方向在旋转、镜像、转置、强度缩放和重采样下的坐标回归：`scripts/direction_regression.py`
 - 趋势、漏斗、去混合方向性、强种子约束和可靠性/包络的挑战集评估：`scripts/robustness_eval.py`
+- 保真流式读取大体积 CZI/mosaic、MIP 和 dtype/哈希审计：`scripts/streaming_confocal_io.py`
+- 合成 tracer dropout 与桥接负对照基准：`scripts/gap_dropout_benchmark.py`
+- 冻结边模型下的潜在路径、直接/推断穿越应用：`scripts/latent_track_v2.py`
+- 潜在连续性结果、漏斗守恒、直接/推断分离和阴性对照校验：`scripts/validate_v2_artifacts.py`
 
 
-# Appendix A: Algorithm specification
+
+# Appendix A: Core geometry, signal, segmentation, and counting protocol
 
 # 算法规范
 
@@ -386,9 +422,19 @@ accepted_total = accepted_strong_target + accepted_weak_hysteresis_recovered
 
 每个距离还必须保存两类漏斗证据。第一阶段是允许重叠的发现层计数：低于弱阈值的局部峰估计、弱阈值可分辨峰、强峰、进入任一纵向轨迹的峰；这些数字用于说明信号在哪一层消失，不相加为候选总数。第二阶段是互斥的 `terminal_status` 计数（见 6.5），其和必须等于候选总数，并分别给出强目标接受数和弱滞回恢复数。只有这样才能区分阈值损失、纵向轨迹损失和归属损失。
 
+## 8. 潜在连续性与推断穿越（v1.8）
+
+可见片段记作 `O_i`，候选桥接边记作 `e=(O_i,O_j)` 且有后验 `p(e)`。一组高概率、通过竞争检查的边构成潜在路径：
+
+```text
+L_latent = sum(observed_support(O_i)) + sum(gap(e))
+coverage = sum(observed_support(O_i)) / L_latent
+```
+
+只有图中确实存在边和片段节点时才按上式计数；不能用两端坐标直接替代。目标截面存在直接峰时只进入 `observed_direct_crossing`；目标落在可接受空隙内且两侧路径成立时只进入 `inferred_bridged_crossing`。两者以及 `bridge_ambiguous` 必须分开，未预注册不得合并为直接轴突整数。完整规则见 [latent-continuity.md](latent-continuity.md)。
 
 
-# Appendix B: Multi-format intake and calibration
+# Appendix B: Data intake, calibration, and faithful streaming
 
 # 共聚焦数据接入与格式处理
 
@@ -527,8 +573,22 @@ OME 和 ImageJ 物理尺寸只接受能明确换算为 µm 的单位；遇到无
 6. 主体积是否为 raw/merged series，哪些处理副本/tile/thumbnail 被排除；
 7. 荧光归一化依据与 `fluorescence_comparability` 是否允许跨数据比较绝对值；若不允许，报告是否已把任务限定为各数据内部趋势/重采样相对形态或鲁棒性挑战集。拍摄日期仅作为可选实验历史，不设为通用必填项。
 
+## 7. 大体积、`uint16` 与 CZI mosaic 的保真流式接口（v1.8）
 
-# Appendix C: Section deblending, tracking, and candidate funnel
+全量读取后隐式升为 `float32`、全量 `int64` 直方图或把 `uint16` 转为 `uint8` 都不是可接受的通用接口。执行大体积或 mosaic 时应：
+
+1. 先读 metadata，区分 `M=1` 已融合画布和 `M>1` 原始 mosaic；
+2. `M>1` 按 Z 调用 reader 的物理 mosaic 支持（如 `aicspylibczi.read_mosaic`），单画布按 Z 调用 `read_image(Z=...)`；逐层断言 dtype 和 YX shape 未改变；
+3. MIP、直方图、非零层计数和流式哈希按 Z 累积；`mip_max` 保持输入整数 dtype，显示才允许 8-bit 缩放；
+4. 中心线拉直按 `s` 层插值，不创建全量 `float32` 原始卷；Otsu/阈值统计可从流式拉直子卷或分块统计得到；
+5. 保存每 Z 的 dtype/min/max/shape、流式输出 SHA-256、内存策略、tile bounding boxes、重叠/缺口和 axis coverage；
+6. 分块/流式结果与短序列全量读取实现做值级一致性测试；任何显式降位必须命名 preview，不得用于定量或阈值校准；
+7. CZI `M>1 + uint16` 在正式定量前必须通过 tile 坐标、融合覆盖、位深和流式哈希审计。不能把单 tile canvas 当完整神经。
+
+可执行参考：`scripts/streaming_confocal_io.py`。
+
+
+# Appendix C: Target-section deblending, strong/weak tracking, and candidate funnel
 
 # 截面去混合、滞回脊线追踪与候选漏斗
 
@@ -686,8 +746,22 @@ A_rel = A_abs / max(peak, epsilon)
 - 近端密集区分割和参数敏感性通常更差；
 - 尺寸/粗细审计只能降低系统偏倚，不能替代光学分辨率。
 
+## 10. 潜在连续性、示踪空隙与推断桥接（v1.8）
 
-# Appendix D: Manual and marker-free injury localization and direction
+当项目生物学前提是“轴突物理连续，而荧光示踪信号可因标记不足或采样断续”时，本文件的无桥接轨迹仍是第一观测层，但允许增加独立的潜在连续性层。不能把 `longest_no_gap_um` 直接解释为物理断点，也不能将无限制桥接作为补救。
+
+1. 先保存所有 `observed_segment`，其长度只等于实际可见支撑；不得先桥接后反推片段。
+2. 从高置信长片段和匹配负对照估计示踪空隙特征；如果严格锚片段没有可唯一识别正空隙，标记 `gap_model_not_identifiable`，改用预先声明的敏感性网格和合成 dropout，不得命名一个经验上限。
+3. 桥接边至少包含空隙长度、端点 Z–横向偏移、切线相容性、峰宽/强度差、局部信噪比和风险。使用物理距离与一对一/多假设约束；多个近等连接保留为 `bridge_ambiguous`。
+4. 合成 dropout 的已知连续片段和不同轨迹/随机几何匹配负对照必须按轨迹级拆分。报告桥接检出率、总体/困难负对照假桥接率、长度误差和目标位于空隙内外的分类；这些仅为技术指标，不是生物学敏感度。
+5. 潜在路径同时报告 `latent_path_length_um`、`observed_support_um`、`visible_coverage_fraction`、强种子数、最大空隙和最小/乘积桥接后验。可见支撑或覆盖不足时不得接受“少量亮点加长空隙”。
+6. 关闭或移除必要强种子后，若仍有潜在路径或推断穿越被接受，样本执行失败。
+7. 长度应至少按多个预注册层级报告；高置信锚若都长于所有候选层级，合成 benchmark 不能识别层次间生物学优劣。没有独立时间/谱系/正交连续性证据时只能选技术操作性层级，不能称生物学最优。
+
+直接观察与推断桥接、开发/验证冻结和完整字段定义见 [latent-continuity.md](latent-continuity.md)。
+
+
+# Appendix D: Injury-origin localization and direction anchoring
 
 # 损伤标注、无标记自动定位、方向锚定与原点精化
 
@@ -847,7 +921,7 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 三维流程图、拉直图和最终摘要必须叠加显示红线标注范围、中心线交点、最终原点及不确定度区间。仅有最终一个点不足以复核。
 
 
-# Appendix E: QC, reliability, schemas, and reporting
+# Appendix E: Quality control, reliability, and reporting
 
 # 质控、可靠性与报告
 
@@ -1018,6 +1092,41 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 
 若分析只完成探索预览而非正式三维计数，报告应明确写“未完成正式定量”，不能输出看似最终的整数表。
 
+## 7. 潜在连续性、推断桥接与冻结验证字段（v1.8）
+
+使用潜在连续性模型时，除现有字段外必须输出并区分：
+
+| 文件/字段 | 最低要求 |
+|---|---|
+| `observed_segments.csv` | `segment_id, s_start_um, s_end_um, start/end_z/t, orientation, observed_support_um, strong_seed_count, median_width*, risk_free` |
+| `latent_gaps.csv` | `from_segment, to_segment, gap_um, transverse_um, orientation_cosine, width/peak compatibility, gap_posterior, bridge_status` |
+| `latent_tracks.csv` | `path_id, segment_ids, latent_path_length_um, observed_support_um, visible_coverage_fraction, gap_count, max_gap_um, min_gap_posterior, strong_seed_count` |
+| `crossings_v2.csv` | `crossing_type` 必须为 `observed_direct_crossing` 或 `inferred_bridged_crossing`；模糊连接另表 |
+| `counts_by_distance_and_tier.csv` | 每个长度层级分别给 `observed_direct_count`、`inferred_bridged_count` 和显式总数 |
+| `gap_model.json` | 锚规则、正/负配对、可识别性、搜索网格、回退状态；不得把不可识别模型写成经验分布 |
+| `benchmark_metrics.json` | 轨迹级 train/test、桥接检出、总体/困难负对照错误率、空隙/SNR/目标位于空隙内外分层 |
+| `v2_freeze_manifest.sha256` | 方法版本、开发数据哈希、验证文件锁定哈希、代码/配置/模型哈希 |
+
+可靠性至少增加：
+
+- `inferred_crossing_fraction`：推断桥接占对应报告层的比例；
+- `bridge_ambiguous_count/fraction`；
+- `visible_coverage_fraction` 和 `observed_support_um` 的低尾分布；
+- `min/median_gap_posterior`；
+- `gap_model_identifiability`；
+- `interface_dtype_preserved`、`streaming_hash`、`memory_strategy`。
+
+结果解释必须分别给出：
+
+1. 直接观察到目标截面峰的数量；
+2. 因可接受示踪空隙而推断穿过的数量；
+3. 模糊桥接和低覆盖候选数量；
+4. 每个预注册长度层级的直接、推断和显式合计；
+5. 合成 dropout 的技术指标及其“不等于生物学敏感度”的限制；
+6. 验证执行状态、生物学验证状态和已暴露数据限制。
+
+没有独立时间序列、谱系/顺行追踪或正交连续性证据时，报告必须写 `biological_validation_pending`，不得写“已确认再生轴突数”或“生物学最优长度已验证”。
+
 
 # Appendix F: Cross-device robustness challenge and curve-level evaluation
 
@@ -1124,11 +1233,230 @@ python scripts/robustness_eval.py \
 - 跨设备挑战通过不替代独立准确度验证；还需要合成曲线栈、盲法人工截面标记、重复采集和误差统计。
 - 任何参数包络仍只是预定义算法配置的敏感性范围，不是置信区间。
 
+## 5. 潜在连续性挑战（v1.8）
 
-# Appendix G: Script contracts
+若挑战方法使用概率示踪空隙桥接，跨数据趋势、漏斗和可靠性必须对以下报告层分别计算或明确合计口径：
 
-- scripts/confocal_io.py: inspect and extract with explicit calibration status and safe ZYX normalization.
-- scripts/injury_annotation.py: detect and intersect manual red-line geometry plus yellow-proximal/blue-distal calibration anchors.
-- scripts/auto_injury.py: infer physical centerline, multi-evidence proximal-to-distal direction, injury origin, confidence, and uncertainty from an unannotated grayscale MIP.
-- scripts/direction_regression.py: coordinate-equivariance regression under rotations, mirrors, transpose, intensity scaling, and physical resampling.
-- scripts/robustness_eval.py: evaluate within-dataset relative arc-length trends, funnel additivity, directional response to deblending parameters, the no-strong-seed control, reliability/envelope consistency, and curve-level usability. Challenge success is not absolute-count accuracy validation.
+- `observed_direct_crossing`；
+- `inferred_bridged_crossing`；
+- `bridge_ambiguous`；
+- `short_or_low_coverage_candidate`；
+- `rejected`。
+
+直接观察、推断和合计的方向性不必相同；只看合计趋势通过不能证明直接观察层稳定。还应比较各数据的 `inferred_crossing_fraction`、可见覆盖率、桥接后验、空隙模型可识别性和错误桥接负对照。一个数据集空隙模型不可识别时仍可作为技术压力测试，但不得把回退网格下的趋势通过写成经验 dropout 或生物学准确度验证。完整定义见 [latent-continuity.md](latent-continuity.md)。
+
+
+# Appendix G: Latent continuity, probabilistic tracer-dropout bridging, and observed/inferred separation
+
+# 潜在连续轨迹、示踪空隙与开发/验证冻结
+
+本规范补充可见 ridge 片段追踪，用于“轴突物理上连续，但示踪剂信号因局部标记不足、表达差异、淬灭、采样或拼接而断续”的项目。可见空隙不能默认解释为物理断点，潜在推断也不能伪装成直接观察。
+
+## 1. 两类观测与结果层
+
+### 1.1 可见片段层
+
+`observed_segment` 是只使用可见信号、尚未做任何概率空隙桥接的片段。至少保存：
+
+- 物理端点、`s` 范围、Z–横向坐标和方向向量；
+- 占用层、可见支撑长度、峰/强种子、峰宽、局部 SNR；
+- 三维标签、边界/饱和/接缝风险和路径 ID。
+
+片段长度只表示实际可见支撑，不用桥接后的跨度命名。
+
+### 1.2 潜在路径层
+
+`latent_path` 由可见片段和一组通过资格检查的示踪空隙组成。每个路径同时保存：
+
+```text
+latent_path_length_um
+observed_support_um
+visible_coverage_fraction = observed_support / latent_path_length
+gap_count
+max_gap_um
+each gap posterior and minimum/product posterior
+strong_seed_count
+```
+
+只有物理图链中确实存在片段节点和桥接边时才计算潜在长度；不能用两端坐标直接生成包围盒跨度。
+
+## 2. 空隙模型与可识别性
+
+1. 高置信锚片段须长、强种子充分、结构一致，并排除饱和、接缝和边界风险。
+2. 正配对应在候选边中唯一或具有明确主假设；不同轨迹、随机几何匹配和近似片段构成负对照。
+3. 估计空隙长度、Z–横向偏移、切线夹角、宽度/强度相容性、SNR 和风险的分布，优先按空间块/轨迹级拆分，不随机拆相邻点。
+4. 若严格锚片段不足、没有唯一正配对或正例数量不足以估计分布，输出 `gap_model_not_identifiable`。不得从个别配对产生一个经验最大空隙，也不得把预注册敏感性网格称为真实 dropout 分布。
+5. 回退网格必须写明是技术敏感性范围；若没有独立时间序列/示踪验证，最优上界继续为未知。
+
+## 3. 桥接与多假设规则
+
+候选边包含至少：
+
+- `gap_um`；
+- Z–横向偏移；
+- 前后方向余弦；
+- 峰宽差和峰强比；
+- 局部信噪比；
+- 边界/饱和/接缝风险；
+- 竞争前驱/后继数量。
+
+桥接评分可以用经校准的逻辑模型、HMM、轨迹图或其他可审计方法。必须满足：
+
+1. 阈值由开发数据的合成 dropout/负对照或独立验证确定，不写成通用常量；
+2. 一对一约束与多假设竞争同时存在；两个近等概率连接保留为 `bridge_ambiguous`；
+3. 不把最高分连接强制唯一化，不把不同轨迹仅因端点接近而合并；
+4. 桥接概率必须在轨迹级留出数据上校准，不能只报告训练集表现；
+5. 真实连续轴突的空隙可在高后验时桥接，但推断桥接不得增大直接观察计数。
+
+## 4. 合成 dropout 与阴性对照
+
+### 4.1 正例
+
+从高置信长轨迹生成已知 dropout：
+
+- 单空隙和多空隙；
+- 目标截面位于空隙内或外；
+- 不同空隙长度、局部 SNR、染色强度、Z 位置和风险层。
+
+### 4.2 负例
+
+包括：
+
+- 不同轨迹的随机端点；
+- Z–横向几何近似但实际无关的片段；
+- 膨体/点状染色；
+- 带人为端点扰动或切线的近似匹配。
+
+训练/测试按轨迹或空间块拆分。建议输出桥接检出率、总体假桥接率、困难负例假桥接率、长度误差和目标直接/推断分类误差。合成指标只能证明技术恢复能力，不能写成生物学敏感度。
+
+### 4.3 强种子硬阴性对照
+
+将必要强种子移除或关闭后，潜在路径、推断桥接和最终接受数必须为 0。若不为 0，该样本执行失败，不得只删除异常距离或修改报告口径。
+
+## 5. 目标截面结果分类
+
+每个距离至少分别输出：
+
+1. `observed_direct_crossing`：精确截面有通过资格检查的可分辨峰；
+2. `inferred_bridged_crossing`：精确截面位于可接受示踪空隙中，由路径两端和桥接后验推断；
+3. `bridge_ambiguous`：多个连接无法唯一决定；
+4. `short_or_low_coverage_candidate`：路径/峰存在但可见支撑或覆盖不足；
+5. `rejected`：阴性对照、无效支撑、风险或证据不足。
+
+未在配置中预注册定义时，不得输出把直接和推断混合的单一整数。报告图的直接、推断和明确合计必须颜色/标记不同。
+
+推断穿越没有目标截面直接峰，因此不能通过 `in_target_section_tissue` 的直接峰检查，也不能进入“直接观察轴突数”。它只能进入潜在轴突候选层并保留空隙概率、可见覆盖和竞争证据。
+
+## 6. 长度与可见支撑
+
+多个量同时报告，不能用 `longest_no_gap_um` 单独作为生物学真伪：
+
+- `latent_path_length_um`：可见片段和桥接空隙组成的潜在路径长度；
+- `observed_support_um`：实际可见支撑；
+- `visible_coverage_fraction`；
+- `longest_no_gap_um`、`occupied_layers`、`max_gap_um`；
+- 各预注册长度层级的直接、推断和合计。
+
+“少量亮点 + 长低覆盖空隙”不得因潜在长度大而接受。至少要求预注册的可见支撑、覆盖率、强种子和桥接后验组合。
+
+若合成正例都长于所有候选长度层级，benchmark 无法识别长度层级优劣，必须记录这一不可识别性。没有独立时间序列、谱系/顺行追踪或正交连续性证据时，只能选择技术操作性层级，不能称“生物学最优长度”。
+
+## 7. 可靠性
+
+除既有的支撑、饱和、边界、模糊、包络和曲线级条件外，潜在连续性模型还应报告：
+
+- `inferred_crossing_fraction = inferred / registered report total`；
+- `bridge_ambiguous_count/fraction`；
+- 可见支撑、覆盖率、最大空隙和桥接后验的逐距离分布；
+- `gap_model_identifiability`；
+- 合成 benchmark 的总体/困难负例错误率；
+- 输入 dtype、流式哈希、接口保真度和内存策略。
+
+报告层主要由推断桥接、长空隙或低可见覆盖率支撑时，应降级为 `approximate` 或 `unreliable`。降级阈值必须在看结果前预注册。
+
+## 8. 开发、工程测试与外部验证冻结
+
+### 8.1 数据角色
+
+每个文件明确标为：
+
+- `method_development`：可决定参数；
+- `exposed_engineering_or_stress_test`：可验证接口/稳定性，不得声称盲法外部准确度；
+- `locked_external_validation`：冻结前只登记路径、大小和哈希，不解码图像或结果。
+
+### 8.2 冻结清单
+
+至少包含：
+
+- 方法/参考/脚本/配置/边模型/规则文件 SHA-256；
+- 开发数据 SHA-256；
+- 验证文件冻结前哈希；
+- 长度层级、桥接/覆盖规则和可靠性策略；
+- 冻结日期与版本；
+- 验证期间禁止修改目录/文件的规则。
+
+冻结后任何数值修改必须创建新版本并使用新的开发分区；已经被打开用于发现失败模式的数据只能作为已暴露测试，除非另有独立未暴露验证集。
+
+## 9. 接口与报告状态
+
+大体积或 mosaic 使用 `streaming_confocal_io.py` 或等价保真实现。若冻结 v1 工具因全量升位/直方图失败，而使用公式等价的流式实现，必须同时保存：原失败日志、流式代码哈希、输入/输出 dtype、每层 shape/min/max、流式哈希和验证数值一致性。接口修复不得改变桥接、阈值或长度参数。
+
+最终状态至少区分：
+
+- `technical_execution_pass|pass_with_limitations|fail`；
+- `biological_validation_pending|supported|failed`；
+- `independent_blind_holdout=true|false`；
+- `gap_model_identifiability=identifiable|not_identifiable`。
+
+## 10. 可执行工具
+
+```bash
+# 无损逐 Z 流式读取、dtype/哈希审计，可选保持 dtype 的 Z-MIP
+python scripts/streaming_confocal_io.py \
+  --source input.czi --output-json work/stream_audit.json --save-mip-max
+
+# 从高置信锚片段和峰值表生成合成 dropout、正边和匹配负边
+python scripts/gap_dropout_benchmark.py \
+  --anchors high_confidence_anchors.csv \
+  --peaks segment_peaks.csv \
+  --prereg v2_preregistration.json \
+  --output work/synthetic_benchmark
+
+# 使用已冻结 edge model、rule 和 prereg 应用潜在轨迹模型
+python scripts/latent_track_v2.py \
+  --segments observed_segments.csv \
+  --peaks segment_peaks.csv \
+  --edge-model frozen_edge_model.json \
+  --rule frozen_v2_rule.json \
+  --prereg frozen_preregistration.json \
+  --sample-config sample_analysis_config.json \
+  --sample-id sample01 \
+  --output work/sample01_v2
+
+# 校验结果文件、直接/推断分离、覆盖率、桥接后验、计数可加性和阴性对照
+python scripts/validate_v2_artifacts.py \
+  --sample-dir work/sample01_v2 \
+  --sample-id sample01 \
+  --output-json work/sample01_validation.json
+```
+
+`gap_dropout_benchmark.py` 和 `latent_track_v2.py` 的具体列名与配置 schema 以脚本 `--help` 和项目冻结配置为准。不得把某项目已拟合的模型文件当作跨项目通用模型。
+
+
+# Appendix H: Script contracts
+
+- `scripts/confocal_io.py`: inspect and extract calibrated ZYX volumes with explicit calibration status, hashes, and safe series/channel/time selection.
+- `scripts/streaming_confocal_io.py`: decode large or mosaic CZI plane-by-plane/tile-by-tile without dtype loss; emit per-Z layer audit, streamed hash, and optional dtype-preserving MIP.
+- `scripts/auto_injury.py`: infer an oriented physical centerline, multi-evidence proximal-to-distal direction, injury origin, confidence, and uncertainty from an unannotated grayscale MIP.
+- `scripts/injury_annotation.py`: detect manual red-line geometry and optional proximal/distal anchors; map and intersect with the physical centerline.
+- `scripts/direction_regression.py`: verify coordinate equivariance under rotations, mirrors, transpose, intensity scaling, and physical resampling.
+- `scripts/robustness_eval.py`: evaluate within-dataset relative arc-length trends, funnel additivity, deblending directionality, strong-seed constraints, reliability, and curve-level usability.
+- `scripts/gap_dropout_benchmark.py`: generate synthetic tracer-dropout and negative-control benchmarks.
+- `scripts/latent_track_v2.py`: build latent observed/bridged path artifacts under a frozen gap model without mixing them with direct observations.
+- `scripts/validate_v2_artifacts.py`: validate funnel conservation, direct/inferred separation, negative controls, and v2 artifact contracts.
+
+DeepSeek harness reminders:
+
+- Use the full calibrated 3D volume for final crossings; MIP is geometry/discovery/display evidence only.
+- Keep direct observations, inferred bridges, ambiguity, short tracks, and reliability labels consistent across every table, figure, and summary.
+- Inspect available files and executed outputs; never claim a script, figure, or artifact exists unless it was actually produced.
