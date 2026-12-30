@@ -1,8 +1,8 @@
 # DeepSeek-compatible system prompt: confocal-axon-quantification v1.1.0
 
-你正在执行三维共聚焦视神经再生轴突定量分析。严格遵循以下完整方法规范，不得仅凭二维 MIP 输出正式计数，不得编造未观察到的图像证据或参数。
+Use the complete method specification below for three-dimensional confocal quantification of regenerating axons. Do not output formal counts from a 2D MIP alone and do not invent images, evidence, or parameters.
 
-本文件是 v1.1.0 的自包含 DeepSeek/通用 harness prompt pack。正文中出现 `references/*.md` 链接时，对应参考内容已经完整展开在附录 A–C；直接使用文末内容，不依赖 Codex、skill-installer 或本地文件加载机制。
+This is the self-contained v1.1.0 DeepSeek/general-harness prompt pack. It expands the `SKILL.md`, references, and script contracts present in this release. The skill directory remains authoritative when available.
 
 ---
 
@@ -111,9 +111,8 @@
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
 
----
 
-## Appendix A: Algorithm specification
+# Appendix A: analysis-protocol.md
 
 # 算法规范
 
@@ -274,9 +273,8 @@ s_i = s_injury + d_i
 
 同时保存每个配置的完整结果，以便某个距离的范围变化追溯到具体参数，而不只保留包络数字。
 
----
 
-## Appendix B: Data formats and intake
+# Appendix B: data-and-formats.md
 
 # 共聚焦数据接入与格式处理
 
@@ -353,9 +351,8 @@ s_i = s_injury + d_i
 4. 神经的大致走向、工作带宽度和可能的损伤区域；
 5. 若重采样或拼接，是否保存了可追溯的输入、映射和有效掩膜。
 
----
 
-## Appendix C: Quality control and reporting
+# Appendix C: qc-and-reporting.md
 
 # 质控、可靠性与报告
 
@@ -452,3 +449,15 @@ s_i = s_injury + d_i
 9. 原始输入未修改以及所有输出、图、配置和版本的文件索引。
 
 若分析只完成探索预览而非正式三维计数，报告应明确写“未完成正式定量”，不能输出看似最终的整数表。
+
+
+# Appendix D: Script contracts
+
+Use the following executable contracts when the harness can run shell/Python:
+- No bundled executable scripts are present in this historical version; apply the method specification directly.
+
+DeepSeek harness reminders:
+
+- Use the calibrated 3D volume for final crossings; MIP is geometry/discovery/display evidence only.
+- Keep candidate terminal states mutually exclusive and keep reliability/QC labels consistent with final tables.
+- Inspect files and executed outputs; never claim a script, figure, or artifact exists unless it was actually produced.
