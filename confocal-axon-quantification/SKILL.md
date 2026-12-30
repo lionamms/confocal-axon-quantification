@@ -2,7 +2,7 @@
 name: confocal-axon-quantification
 description: Inspect and analyze 3D laser-scanning confocal stacks of curved nerves, including multi-format metadata intake and normalized ZYX extraction with explicit calibration status for LSM, TIFF, OME-TIFF, CZI, LIF, ND2, and OIF/OIB, followed by hysteresis segmentation, ridge deblending, strong/weak longitudinal tracking, sensitivity analysis, candidate-funnel QC, and traceable reporting. Do not use it for MIP-only images or generic cell/particle counts.
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
   short-description: 三维共聚焦视神经再生轴突定量分析
 ---
 
@@ -44,7 +44,11 @@ metadata:
 
 将原始体积重采样为 `V[z, t, s]`。新网格的 `Δz、Δt、Δs` 必须记录；插值或过采样不会增加原始分辨率。检查工作带是否被曲率、视野边缘或孔洞截断，并为重采样体积生成 `valid[z, t, s]` 覆盖掩膜。
 
-损伤原点优先采用已知坐标、ROI、独立标记通道或病理标志。只有用户要求按强度变化定位时，才在拉直体积的有效组织带内计算沿 `s` 的稳健强度曲线，使用匹配噪声尺度的平滑核和一阶导数，在允许的完整支撑区间内寻找与“荧光下降”方向一致的负向梯度极值。排除图像入口、视野边缘、饱和平台和有效带不完整处，并保存曲线、导数、搜索区间和原点叠加图。
+损伤原点的证据优先级为：已知坐标/ROI、独立标记通道或病理标志、人工标注线/轮廓，最后才是受人工标注不确定度约束的强度梯度精化。彩色标注 JPEG/PNG 只用于几何、训练校准或复核，不得用于定量强度；定量信号始终来自原始校准体积。人工红线可用 `scripts/injury_annotation.py detect` 检测并映射，再用 `intersect` 与物理中心线求交；红色候选是否唯一、边界接触、映射纵横比和 QC overlay 都必须记录。
+
+
+
+当存在人工损伤标注时，以标注与中心线交点为 `s_A`，不确定度为 `U_A`，只在预先声明且不小于 `U_A` 的狭窄区间内寻找与近端到远端方向一致的负向强度梯度极值。梯度必须位于有效完整支撑、非边界/非饱和平台并具有足够显著性；若最强梯度在区间外或与标注冲突，保留人工标注原点并记录分歧。只有没有人工标注且用户明确授权时，才运行全工作带的强度梯度定位。排除图像入口、视野边缘、饱和平台和有效带不完整处，并保存强度曲线、导数、搜索区间、标注映射和最终原点叠加图。
 
 若损伤定位结果要求调整中心线，只允许进行一次有记录的几何精化，并重新计算原点、网格和所有下游结果。详细几何与梯度定义见 [analysis-protocol.md](references/analysis-protocol.md)。
 
@@ -109,6 +113,7 @@ metadata:
 - [ ] 原始数据未被修改，输入哈希、软件版本和全部参数可追溯。
 - [ ] 物理轴、单位、通道和有效掩膜已核对；未把缩略图、时间点或拼接块误作 Z。
 - [ ] 中心线、方向、损伤原点、弧长和重采样网格已由质控图确认。
+- [ ] 若使用人工红线标注，已保存原标注、唯一性/映射/中心线交点、近端方向依据、标注不确定度和是否进行过梯度精化的证据；标注 JPEG 未被用作定量强度。
 - [ ] 最终资格来自完整三维对象，交点来自目标截面或连续截面证据，MIP 仅用于发现和展示。
 - [ ] 长度不是包围盒夸大值，且未把示例阈值、体素下限或 10 µm 规则硬编码到其它项目。
 - [ ] 分支、膨体、同标签多交点和不接触但轨迹独立的纤维均按明确规则处理。
@@ -125,4 +130,6 @@ metadata:
 - 多峰/脊线去混合、强/弱轨迹和候选漏斗：[deblending-and-audit.md](references/deblending-and-audit.md)
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
+- 人工损伤标注、方向锚定与梯度精化：[injury-origin.md](references/injury-origin.md)
 - 多格式元数据盘点与带校准状态检查的 ZYX 体积提取：`scripts/confocal_io.py`
+- 红色人工损伤线检测、坐标映射与中心线求交：`scripts/injury_annotation.py`

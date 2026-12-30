@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0] - 2026-12-24
+
+### Added
+
+- `scripts/injury_annotation.py` with red-line detection/mapping, yellow-proximal and blue-distal anchor detection, and physical centerline intersection.
+- `references/injury-origin.md` describing manual annotation, direction anchoring, uncertainty, and annotation-bounded gradient refinement.
+
+### Changed
+
+- Manual annotations are geometric evidence only and never substitute for quantitative fluorescence intensity.
+- Gradient refinement may override a manual injury estimate only inside its declared uncertainty interval.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added

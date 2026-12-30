@@ -1,8 +1,8 @@
-# DeepSeek-compatible system prompt: confocal-axon-quantification v1.4.0
+# DeepSeek-compatible system prompt: confocal-axon-quantification v1.5.0
 
 Use the complete method specification below for three-dimensional confocal quantification of regenerating axons. Do not output formal counts from a 2D MIP alone and do not invent evidence or parameters.
 
-This is the self-contained v1.4.0 DeepSeek/general-harness prompt pack. The skill directory remains authoritative when available.
+This is the self-contained v1.5.0 DeepSeek/general-harness prompt pack. The skill directory remains authoritative when available.
 
 ---
 
@@ -44,7 +44,11 @@ This is the self-contained v1.4.0 DeepSeek/general-harness prompt pack. The skil
 
 将原始体积重采样为 `V[z, t, s]`。新网格的 `Δz、Δt、Δs` 必须记录；插值或过采样不会增加原始分辨率。检查工作带是否被曲率、视野边缘或孔洞截断，并为重采样体积生成 `valid[z, t, s]` 覆盖掩膜。
 
-损伤原点优先采用已知坐标、ROI、独立标记通道或病理标志。只有用户要求按强度变化定位时，才在拉直体积的有效组织带内计算沿 `s` 的稳健强度曲线，使用匹配噪声尺度的平滑核和一阶导数，在允许的完整支撑区间内寻找与“荧光下降”方向一致的负向梯度极值。排除图像入口、视野边缘、饱和平台和有效带不完整处，并保存曲线、导数、搜索区间和原点叠加图。
+损伤原点的证据优先级为：已知坐标/ROI、独立标记通道或病理标志、人工标注线/轮廓，最后才是受人工标注不确定度约束的强度梯度精化。彩色标注 JPEG/PNG 只用于几何、训练校准或复核，不得用于定量强度；定量信号始终来自原始校准体积。人工红线可用 `scripts/injury_annotation.py detect` 检测并映射，再用 `intersect` 与物理中心线求交；红色候选是否唯一、边界接触、映射纵横比和 QC overlay 都必须记录。
+
+
+
+当存在人工损伤标注时，以标注与中心线交点为 `s_A`，不确定度为 `U_A`，只在预先声明且不小于 `U_A` 的狭窄区间内寻找与近端到远端方向一致的负向强度梯度极值。梯度必须位于有效完整支撑、非边界/非饱和平台并具有足够显著性；若最强梯度在区间外或与标注冲突，保留人工标注原点并记录分歧。只有没有人工标注且用户明确授权时，才运行全工作带的强度梯度定位。排除图像入口、视野边缘、饱和平台和有效带不完整处，并保存强度曲线、导数、搜索区间、标注映射和最终原点叠加图。
 
 若损伤定位结果要求调整中心线，只允许进行一次有记录的几何精化，并重新计算原点、网格和所有下游结果。详细几何与梯度定义见 [analysis-protocol.md](references/analysis-protocol.md)。
 
@@ -109,6 +113,7 @@ This is the self-contained v1.4.0 DeepSeek/general-harness prompt pack. The skil
 - [ ] 原始数据未被修改，输入哈希、软件版本和全部参数可追溯。
 - [ ] 物理轴、单位、通道和有效掩膜已核对；未把缩略图、时间点或拼接块误作 Z。
 - [ ] 中心线、方向、损伤原点、弧长和重采样网格已由质控图确认。
+- [ ] 若使用人工红线标注，已保存原标注、唯一性/映射/中心线交点、近端方向依据、标注不确定度和是否进行过梯度精化的证据；标注 JPEG 未被用作定量强度。
 - [ ] 最终资格来自完整三维对象，交点来自目标截面或连续截面证据，MIP 仅用于发现和展示。
 - [ ] 长度不是包围盒夸大值，且未把示例阈值、体素下限或 10 µm 规则硬编码到其它项目。
 - [ ] 分支、膨体、同标签多交点和不接触但轨迹独立的纤维均按明确规则处理。
@@ -125,7 +130,9 @@ This is the self-contained v1.4.0 DeepSeek/general-harness prompt pack. The skil
 - 多峰/脊线去混合、强/弱轨迹和候选漏斗：[deblending-and-audit.md](references/deblending-and-audit.md)
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
+- 人工损伤标注、方向锚定与梯度精化：[injury-origin.md](references/injury-origin.md)
 - 多格式元数据盘点与带校准状态检查的 ZYX 体积提取：`scripts/confocal_io.py`
+- 红色人工损伤线检测、坐标映射与中心线求交：`scripts/injury_annotation.py`
 
 
 # Appendix A: Core geometry, signal, segmentation, and counting protocol
@@ -169,16 +176,23 @@ This is the self-contained v1.4.0 DeepSeek/general-harness prompt pack. The skil
 
 ## 3. 损伤原点
 
-来源优先级为：用户给定坐标/ROI、独立标记通道或病理标志、由受限强度变化推导。只有最后一种需要梯度步骤。
+来源优先级为：用户给定坐标/ROI、独立标记通道或病理标志、人工标注线与物理中心线的唯一交点，最后由受人工标注不确定度约束的强度变化推导。人工红/黄/蓝标记只提供几何证据，不用于定量强度。
+
+
+人工红线/轮廓标注只提供几何证据；标注 JPEG/PNG 不得用于定量荧光强度。用 `scripts/injury_annotation.py` 检测红色线段的端点、中点、厚度、线性度和边界接触，并通过经验证的全画布映射或控制点变换映射到原始 XY 投影。保存原标注哈希、映射依据、QC overlay、红线与中心线交点和不确定度。多个远隔交点、无交点、明显弯曲、截断或映射不明时不得静默选点。
+
+红线本身没有方向。必须在配置中给出近端端点/ROI、已确认的近端侧或独立手术/病理标记，才能定义 `s` 从近端指向远端。缺少方向锚点时状态为 `unoriented_pending_confirmed_proximal_side`，不得输出有方向的再生距离。
+
+设红线与中心线交点为 `s_A`，标注/映射/中心线合成不确定度为 `U_A`。仅在预先声明的狭窄区间 `I_A`（至少覆盖 `U_A`）内允许强度梯度精化。若显著负向梯度位于 `I_A` 外，不得覆盖人工标注；保留 `s_A` 并记录分歧。
 
 在由粗中心线拉直后的有效组织带内：
 
 1. 对每个完整支撑的 `s`，对有效 `(z, t)` 内的原始强度或轻预处理强度求稳健统计量，例如截尾均值或中位数；若采用 Z 投影，要说明投影统计量并防止饱和或噪声抬高。
 2. 用与沿 `s` 的噪声相关尺度匹配的高斯核平滑强度曲线。核宽必须记录，不能平滑到抹去候选损伤边界。
-3. 在用户指定的允许区间内计算中心差分或等效一阶导数 `dP/ds`。
+3. 在人工标注区间 `I_A`；或仅在无标注且获授权时，在用户指定的全局允许区间内计算中心差分或等效一阶导数 `dP/ds`。
 4. 若 `s` 从近端指向远端且损伤表现为远端荧光下降，寻找 `argmin(dP/ds)`；方向相反时先翻转 `s`。
 5. 排除不完整支撑、入口/出口边缘、饱和平台和掩膜孔洞附近的位置。
-6. 保存强度曲线、导数曲线、搜索区间、选定位置、原图坐标 `(x, y)`、`s_injury` 和原点叠加图。若多个峰接近，报告候选及选择依据，不静默选取最大值。
+6. 保存强度曲线、导数曲线、搜索区间、选定位置、原图坐标 `(x, y)`、`s_injury`、来源（`manual_annotation`、`manual_annotation_with_gradient_refinement` 或 `intensity_gradient`）、`s_injury-s_A` 和原点叠加图。若多个峰接近或区间内无显著峰，保留人工标注并报告。
 
 ## 4. 背景扣除与去噪
 
@@ -627,7 +641,122 @@ A_rel = A_abs / max(peak, epsilon)
 - 尺寸/粗细审计只能降低系统偏倚，不能替代光学分辨率。
 
 
-# Appendix D: Quality control, reliability, terminal states, and reporting
+# Appendix D: Manual injury annotation, direction anchoring, and bounded gradient refinement
+
+# 损伤标注、方向锚定与原点精化
+
+本文件规定如何把用户在预览图上绘制的红色损伤线段转化为可追溯的弧长坐标，并避免把 JPEG 标注或任意图像方向误当作定量依据。
+
+## 1. 证据层级
+
+按以下优先级确定损伤原点：
+
+1. 用户给定的物理坐标、ROI 或独立标记通道；
+2. 独立病理标志、手术断端或特殊标记；
+3. 人工标注线与物理中心线的唯一交点；
+4. 无人工标注或人工证据不足时的受限强度梯度精化。
+
+彩色标注图的像素值只用于寻找几何标记，不能替代原始三维体积的荧光强度。原始文件始终只读；标注检测、映射和叠加图写入工作目录。
+
+## 2. 红线检测与坐标映射
+
+对 RGB 标注图运行：
+
+```bash
+python scripts/injury_annotation.py detect annotated.jpeg \
+  --source-shape HEIGHT WIDTH \
+  --voxel-x-um X --voxel-y-um Y \
+  --output work/injury_annotation.json \
+  --mask-output work/injury_mask.png \
+  --overlay-output work/injury_overlay.png
+```
+
+默认使用红色优势掩膜 `R >= 120` 且 `R - max(G,B) >= 45`，连通域按面积、线性度和长宽比筛选。对选中候选拟合主轴线段，保存端点、中点、方向、法向、厚度、线性度和边界接触标志。若存在多个高分候选或线性度不足，必须人工复核。
+
+若校准图中还存在彩色方向锚点，`detect` 同时识别黄点和蓝点并输出其圆点拟合、原始坐标和物理坐标。本项目约定：黄色=损伤近端，蓝色=损伤远端。它们只用于训练/评估方向和计算参考坐标，不是原始共聚焦文件运行时的必需输入。
+
+`--source-shape` 与 XY 体素尺寸用于把标注画布映射到原始 XY 投影。默认映射假定标注画布与原始 XY 投影方向一致、覆盖同一完整画布；若两者纵横比相差超过约 2%，或在绘图软件中做过裁切、旋转、镜像、拼接或额外留白，该默认映射无效，必须先提供经验证的控制点/仿射变换。QC overlay 必须同时在标注图和原始投影坐标中检查。
+
+红线若接触画布边界，截断端的不确定度不能忽略；若红线只是 MIP 上的投影标注，它只确定 XY 截面位置，不能单独给出损伤平面的准确 Z 坐标。需要三维点时，应在完整三维中心线上按同一 XY 位置插值 `s` 与 `z`。
+
+## 3. 方向锚定
+
+中心线几何本身是一条无方向曲线。红线确定截面位置，但不能仅凭图像上下左右指定近端。
+
+方向证据优先级为：
+
+- 近端端点或近端 ROI；或
+- 已确认的近端侧/远端侧；
+- 或独立手术/病理标记。
+- 原始数据没有上述信息时，使用项目生物学锚点校准的端到端多证据自动 MIP 模型；不允许依赖固定的屏幕朝向或单一亮度差。
+
+自动方向先建立无方向物理中心线，再比较曲线两端的多项证据：强度端差、亮区比例端差、纹理端差、高密度区的偏侧性，以及动态范围足够时的饱和比例端差。每项证据和加权分数都必须保存；至少三项证据同向且总分达到门槛才可提交近端→远端方向。证据弱或互相冲突时为 `direction_ambiguous`，同时保留两个方向。得到可靠方向后定义 `s` 从近端指向远端，再计算 `s_i=s_injury+d_i`。
+
+方向算法必须满足坐标等变：
+
+- 对 XY 旋转、镜像、轴转置和物理重采样后，逆变换得到的生物学近端/远端与损伤坐标保持一致；
+- 不得使用数组索引方向、图像左上角或固定“亮度下降”方向代替方向锚点；
+- 在 Nikon、Leica、Zeiss 上分别运行并通过物理代价/对应点把方向映射到共同弧长坐标。
+
+## 4. 与中心线求交
+
+中心线文件为 CSV 或 JSON，每个点包含物理坐标与弧长：
+
+```text
+x_um, y_um, s_um
+```
+
+运行：
+
+```bash
+python scripts/injury_annotation.py intersect \
+  --annotation work/injury_annotation.json \
+  --centerline work/centerline_um.csv \
+  --centerline-uncertainty-um 3.0 \
+  --max-distance-um 20 \
+  --output work/injury_origin.json
+```
+
+算法把红色线段与相邻中心线片段求交，并用片段参数插值 `s`：
+
+- 唯一有效交点：`status=intersection`，作为初始 `s_injury`；
+- 多个远隔交点：`multiple_intersections_ambiguous`，人工复核；
+- 不相交但最近距离不超过容差：`nearest_within_tolerance`，记录实际距离并降级；
+- 不相交且超过容差：`no_intersection`，不得外推损伤位置。
+
+输出包含 `injury_origin_source=manual_red_line_annotation`、交点坐标、弧长、交点计数、标注厚度、中心线误差和总不确定度 `U_A`。
+
+## 5. 强度梯度精化
+
+人工标注是强先验，不是必须被强度曲线推翻的初值。
+
+获得 `s_A` 和 `U_A` 后：
+
+1. 在预注册的狭窄区间 `I_A` 内计算沿 `s` 的稳健强度曲线；区间宽度至少覆盖 `U_A`，并单独记录。
+2. 使用匹配噪声尺度的高斯核和一阶导数，只在完整有效支撑内寻找与近端→远端方向一致的负向梯度极值。
+3. 排除图像入口/出口、视野边缘、饱和平台、孔洞和有效带不完整处。
+4. 若 `I_A` 内存在唯一且显著的梯度极值，可令 `s_injury=s_grad`，来源记为 `manual_annotation_with_gradient_refinement`，保存 `s_grad-s_A`。
+5. 若最强梯度位于 `I_A` 外、无显著极值、存在多个近等峰或支撑不足，保留 `s_A`，来源记为 `manual_annotation`，并记录 `gradient_support=false` 与原因。
+
+不得因为全局 `argmin(dP/ds)` 在别处更强就覆盖人工标注；这通常意味着近端平台、染色边界或其它结构而不是标注损伤点。
+
+## 6. 最低输出与 QC
+
+标注输出至少包含：
+
+- 原标注路径及哈希；
+- 红像素检测参数、候选数、是否模糊、边界接触、线性度和主轴拟合；
+- 标注坐标、映射基准、原始 XY 坐标及其物理解释；
+- 红线端点/中点/厚度/长度和 QC overlay；
+- 中心线与红线交点、`s_A`、`U_A`、`status`；
+- `direction_status` 和方向锚点；
+- 是否进行梯度精化、搜索区间、最终 `s_injury`、来源和位移 `delta_s`；
+- 任何映射、多交点、边界或方向不确定性标志。
+
+三维流程图、拉直图和最终摘要必须叠加显示红线标注范围、中心线交点、最终原点及不确定度区间。仅有最终一个点不足以复核。
+
+
+# Appendix E: Quality control, reliability, terminal states, and reporting
 
 # 质控、可靠性与报告
 
@@ -637,7 +766,7 @@ A_rel = A_abs / max(peak, epsilon)
 
 1. **原始概览**：原始 Z-stack 的稳健显示投影、物理网格、中心线、`s` 方向、损伤原点、距离截面位置和无效区域。
 2. **拉直与支撑**：`V[z, t, s]` 的概览、`Δz/Δt/Δs` 刻度、工作带边界和 `valid` 掩膜，检查中心线偏移、法向翻转和截断。
-3. **损伤原点依据**：保存原图坐标/ROI、独立标记或受限强度曲线的搜索区间、导数、选定位置和不确定度；若使用梯度，附原点叠加图。仅有最终点不足以复核。
+3. **损伤原点依据**：人工红线/轮廓原图与检测 overlay、映射到原始 XY 后的线段、与中心线交点和不确定度区间；若做梯度精化，再保存沿 `s` 强度曲线、平滑曲线、一阶导数、允许搜索区和排除区。仅有最终点不足以复核。
 4. **三维对象质控**：基础配置下合格/不合格对象的叠加或正交视图，突出接触、合并、饱和和边界对象。
 5. **逐距离截面**：每个目标 `s_i` 的 Z–横向截面或等价三维切片，至少区分强目标接受、弱滞回恢复、短于主长度门槛的候选、边界/无标签拒绝和 `ambiguous`。只画最终接受圆圈不足以审查漏计。
 6. **候选漏斗**：逐距离展示可分辨局部峰、强峰、强目标接受、弱滞回恢复，以及因短轨迹、无强种子、无三维标签、边界或模糊而排除的数量。
@@ -654,7 +783,8 @@ A_rel = A_abs / max(peak, epsilon)
 |---|---|
 | `valid_support_fraction` | 按 `analysis_config.json.support_domain` 定义的分子/分母；同时保存 `valid_support_count`、`support_domain_count`、窗口半宽 `w` 和缺失区间 |
 | `saturated_fraction` | 目标截面相关组织带中饱和像素比例 |
-| `injury_origin_source`, `s_injury_um`, `injury_uncertainty_um` | 原点来源、弧长坐标和基本不确定度 |
+| `injury_origin_source`, `s_injury_um`, `injury_uncertainty_um` | 原点来自人工标注、标注+梯度精化还是纯梯度，以及基本不确定度 |
+| `annotation_status`, `direction_status` | 红线唯一性、映射/交点是否为 `intersection/ambiguous/unmapped`，以及近端方向是否已锚定 |
 | `gradient_support`, `delta_s_vs_annotation_um` | 标注允许区间内是否存在足够梯度、精化移动量；梯度冲突不得覆盖标注 |
 | `accepted_count` | 基础配置接受的三维支撑交点数 |
 | `ambiguous_count` | 同标签多交点、接触或峰归属未决的候选数 |
@@ -696,8 +826,9 @@ A_rel = A_abs / max(peak, epsilon)
 
 - `analysis_config.json`：版本、输入、选择轴、原点、几何、滤波、阈值、邻接、长度、敏感性配置和假设。
 - `metadata_manifest.json`：文件哈希、series/shape/dtype、物理尺寸、通道和排除项。
-- `injury_origin.json`：损伤原点坐标、弧长、来源、搜索区间与不确定度。
-- `centerline_um.csv`：拉直和距离映射所用物理中心线。
+- `annotation_manifest.json`：人工红线原图哈希、检测参数、候选/边界/线性度、坐标映射和 QC 输出。
+- `injury_origin.json`：中心线交点、`s_A`、不确定度、方向锚点、梯度精化区间与最终 `s_injury`。
+- `centerline_um.csv`、`injury_profiles.csv`：物理中心线及人工标注附近的梯度曲线（如使用）。
 - `components_3d.csv`：三维对象及资格、长度和风险标志。
 - `crossings.csv`：所有目标截面的候选、接受状态、三维标签和原因。
 - `target_candidates.csv`：所有精确目标局部峰、信号/显著性/宽度、轨迹长度、强/弱状态、唯一 `terminal_status` 和接受/拒绝原因。
@@ -758,6 +889,7 @@ A_rel = A_abs / max(peak, epsilon)
 
 1. 统计对象是什么：合格三维结构支撑的截面交点，以及分支和膨体规则。
 2. 坐标与距离如何定义：中心线、正方向、`s_injury`、是否包含 `0 µm`、弧长如何转到原图。
+2a. 若使用人工红线/轮廓标注，映射、唯一性、近端方向锚点、标注不确定度和允许的梯度精化区间是什么；彩色标注是否仅用于几何证据。
 3. 三维资格如何得到：体素尺寸、背景/去噪、阈值、闭合、邻接、长度指标和最小长度；若使用强/弱双阈值，写明强种子和弱延伸规则。
 4. 交点如何判定：精确目标截面、物理尺度峰/脊线、非极大值抑制、鞍部显著性、三维标签关联和分支规则；为何面积/粗细没有直接决定计数。
 5. 若存在接触或可见荧光漏计，候选漏斗如何把损失分解为阈值、峰间距/显著性、短轨迹、无强种子、边界和模糊；短轨迹候选是否单独报告。
@@ -771,9 +903,10 @@ A_rel = A_abs / max(peak, epsilon)
 若分析只完成探索预览而非正式三维计数，报告应明确写“未完成正式定量”，不能输出看似最终的整数表。
 
 
-# Appendix E: Script contracts
+# Appendix F: Script contracts
 
 - `scripts/confocal_io.py`: inspect/extract calibrated ZYX volumes and emit explicit calibration/hash manifests.
+- `scripts/injury_annotation.py`: detect red-line and optional proximal/distal anchors, map to physical XY, and intersect the centerline.
 
 DeepSeek harness reminders:
 
