@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this skill in academic work, please cite it using these metadata."
 title: "confocal-axon-quantification"
-abstract: "A reusable agent-skill package for three-dimensional confocal quantification of regenerating axons along a curved nerve, with explicit calibration QC, manual and marker-free injury localization, orientation-invariant direction inference, exact-section tissue evidence, candidate-funnel deblending, coordinate-equivariance regression, curve-level reliability, and cross-device robustness challenge evaluation."
+abstract: "Historical release v1.7.1 of a reusable agent-skill package for three-dimensional confocal quantification of regenerating axons. Adds the cross-device robustness challenge protocol and `scripts/robustness_eval.py` for trends, funnels, directionality, strong seeds, reliability, and curve usability. Adds exact target-section tissue qualification, boundary contact, out-of-tissue leakage, and maximum along-`s` closure reporting. Separates geometry-localization grids from final detection grids and adds `curve_status`."
 type: software
 version: 1.7.1
 date-released: 2026-12-30
