@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this skill in academic work, please cite it using these metadata."
 title: "confocal-axon-quantification"
-abstract: "A reusable dual-format agent instruction package for three-dimensional confocal quantification of regenerating axons along a curved nerve, with explicit calibration QC, manual and marker-free injury localization, orientation-invariant automatic direction inference, candidate-funnel deblending, and coordinate-equivariance regression."
+abstract: "Historical release v1.6.1 of a reusable agent-skill package for three-dimensional confocal quantification of regenerating axons. Adds `scripts/auto_injury.py` to infer the physical centerline, proximal-to-distal direction, and injury origin from an unannotated grayscale MIP. Direction combines intensity, bright-area fraction, texture, density anteriority, and informative saturation evidence; weak evidence retains both directions. Adds `scripts/direction_regression.py` for rotations, mirrors, transpose, intensity scaling, and resampling equivariance checks."
 type: software
 version: 1.6.1
 date-released: 2026-12-24
