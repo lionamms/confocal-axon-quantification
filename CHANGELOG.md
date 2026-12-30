@@ -12,6 +12,16 @@
 - Manual annotations are geometric evidence only and never substitute for quantitative fluorescence intensity.
 - Gradient refinement may override a manual injury estimate only inside its declared uncertainty interval.
 
+## [1.4.1] - 2026-12-24
+
+### Fixed
+
+- Real-file compatibility for `readlif 0.6.6`, `nd2 0.12.1`, and `aicspylibczi 4.0.1`.
+- LIF series dimensions, mosaic exposure, scale ordering/sign, and final-merged series recommendation.
+- ND2 `VoxelSize(x,y,z)` named attributes, axis parsing, and array extraction.
+- CZI `get_dims_shape()` support and SI-metre XML scaling conversion.
+- Explicit calibration basis and safer unverified/missing calibration states.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added

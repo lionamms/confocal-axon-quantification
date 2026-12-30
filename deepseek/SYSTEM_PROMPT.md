@@ -1,8 +1,8 @@
 # DeepSeek-compatible system prompt: confocal-axon-quantification v1.5.0
 
-Use the complete method specification below for three-dimensional confocal quantification of regenerating axons. Do not output formal counts from a 2D MIP alone and do not invent evidence or parameters.
+Use the complete method specification below for three-dimensional confocal quantification of regenerating axons. Do not output formal counts from a 2D MIP alone and do not invent images, evidence, or parameters.
 
-This is the self-contained v1.5.0 DeepSeek/general-harness prompt pack. The skill directory remains authoritative when available.
+This is the self-contained v1.5.0 DeepSeek/general-harness prompt pack. It expands the `SKILL.md`, references, and script contracts present in this release. The skill directory remains authoritative when available.
 
 ---
 
@@ -135,7 +135,7 @@ This is the self-contained v1.5.0 DeepSeek/general-harness prompt pack. The skil
 - 红色人工损伤线检测、坐标映射与中心线求交：`scripts/injury_annotation.py`
 
 
-# Appendix A: Core geometry, signal, segmentation, and counting protocol
+# Appendix A: analysis-protocol.md
 
 # 算法规范
 
@@ -351,7 +351,7 @@ accepted_total = accepted_strong_target + accepted_weak_hysteresis_recovered
 每个距离还必须保存两类漏斗证据。第一阶段是允许重叠的发现层计数：低于弱阈值的局部峰估计、弱阈值可分辨峰、强峰、进入任一纵向轨迹的峰；这些数字用于说明信号在哪一层消失，不相加为候选总数。第二阶段是互斥的 `terminal_status` 计数（见 6.5），其和必须等于候选总数，并分别给出强目标接受数和弱滞回恢复数。只有这样才能区分阈值损失、纵向轨迹损失和归属损失。
 
 
-# Appendix B: Data intake, calibration, and multi-format handling
+# Appendix B: data-and-formats.md
 
 # 共聚焦数据接入与格式处理
 
@@ -484,7 +484,7 @@ OME 和 ImageJ 物理尺寸只接受能明确换算为 µm 的单位；遇到无
 5. 若重采样或拼接，是否保存了可追溯的输入、映射和有效掩膜。
 
 
-# Appendix C: Target-section deblending, strong/weak tracking, and candidate funnel
+# Appendix C: deblending-and-audit.md
 
 # 截面去混合、滞回脊线追踪与候选漏斗
 
@@ -641,7 +641,7 @@ A_rel = A_abs / max(peak, epsilon)
 - 尺寸/粗细审计只能降低系统偏倚，不能替代光学分辨率。
 
 
-# Appendix D: Manual injury annotation, direction anchoring, and bounded gradient refinement
+# Appendix D: injury-origin.md
 
 # 损伤标注、方向锚定与原点精化
 
@@ -756,7 +756,7 @@ python scripts/injury_annotation.py intersect \
 三维流程图、拉直图和最终摘要必须叠加显示红线标注范围、中心线交点、最终原点及不确定度区间。仅有最终一个点不足以复核。
 
 
-# Appendix E: Quality control, reliability, terminal states, and reporting
+# Appendix E: qc-and-reporting.md
 
 # 质控、可靠性与报告
 
@@ -905,11 +905,12 @@ python scripts/injury_annotation.py intersect \
 
 # Appendix F: Script contracts
 
-- `scripts/confocal_io.py`: inspect/extract calibrated ZYX volumes and emit explicit calibration/hash manifests.
-- `scripts/injury_annotation.py`: detect red-line and optional proximal/distal anchors, map to physical XY, and intersect the centerline.
+Use the following executable contracts when the harness can run shell/Python:
+- `scripts/confocal_io.py`: inspect and extract calibrated ZYX volumes with explicit calibration status, hashes, and safe series/channel/time selection.
+- `scripts/injury_annotation.py`: detect manual red-line geometry and optional proximal/distal anchors, map to physical coordinates, and intersect the centerline.
 
 DeepSeek harness reminders:
 
-- Use the calibrated 3D volume for final crossings; MIP is discovery/display evidence only.
-- Keep candidate terminal states mutually exclusive and keep all reliability labels consistent with the final tables.
-- Inspect files and executed outputs; never claim an artifact was produced when it was not.
+- Use the calibrated 3D volume for final crossings; MIP is geometry/discovery/display evidence only.
+- Keep candidate terminal states mutually exclusive and keep reliability/QC labels consistent with final tables.
+- Inspect files and executed outputs; never claim a script, figure, or artifact exists unless it was actually produced.

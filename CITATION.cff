@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this skill in academic work, please cite it using these metadata."
 title: "confocal-axon-quantification"
-abstract: "A reusable dual-format agent instruction package for three-dimensional confocal quantification of regenerating axons along a curved nerve."
+abstract: "Historical release v1.5.0 of a reusable agent-skill package for three-dimensional confocal quantification of regenerating axons. Adds `scripts/injury_annotation.py` for red-line and yellow-proximal/blue-distal anchor detection plus physical centerline intersection. Adds `references/injury-origin.md` for annotation uniqueness, mapping uncertainty, direction anchoring, and bounded gradient refinement. Without a confirmed proximal anchor, keeps an unoriented status and emits no directed regeneration distance."
 type: software
 version: 1.5.0
 date-released: 2026-12-24
