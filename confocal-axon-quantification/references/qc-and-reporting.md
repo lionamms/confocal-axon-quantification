@@ -12,6 +12,7 @@
 6. **候选漏斗**：逐距离展示可分辨局部峰、强峰、强目标接受、弱滞回恢复，以及因短轨迹、无强种子、无三维标签、边界或模糊而排除的数量。
 7. **粗细偏倚审计**：按目标峰的表观物理宽度或峰值分层展示计数；宽度默认是 QC 指标，不是过滤阈值。
 8. **敏感性曲线**：每个距离的基础计数、参数包络和各配置结果；图形标注为参数敏感性，不写置信区间。
+9. **精确截面组织掩膜**：在每个目标 `s_i` 上展示截面组织轮廓、边界距离和落在掩膜外的候选；不得只展示沿 `s` 平滑后的 MIP 组织带。
 
 图只用于质控时也应保存原始未拉伸数据版本，以便复核显示是否制造了视觉信号。
 
@@ -23,6 +24,7 @@
 |---|---|
 | `valid_support_fraction` | 按 `analysis_config.json.support_domain` 定义的分子/分母；同时保存 `valid_support_count`、`support_domain_count`、窗口半宽 `w` 和缺失区间 |
 | `saturated_fraction` | 目标截面相关组织带中饱和像素比例 |
+| `target_section_tissue_fraction`, `candidate_outside_tissue_count`, `tissue_boundary_contact_count` | 精确目标截面的组织支撑、掩膜外候选泄漏和边界接触；粗 MIP 组织带不能替代该证据 |
 | `injury_origin_source`, `s_injury_um`, `injury_uncertainty_um` | 原点来自人工标注、标注+梯度精化还是纯梯度，以及基本不确定度 |
 | `annotation_status`, `direction_status` | 红线唯一性、映射/交点是否为 `intersection/ambiguous/unmapped`，以及近端方向是否已锚定 |
 | `gradient_support`, `delta_s_vs_annotation_um` | 标注允许区间内是否存在足够梯度、精化移动量；梯度冲突不得覆盖标注 |
@@ -41,6 +43,8 @@
 | `peak_signal`, `prominence_abs`, `prominence_rel` | 峰可靠性与鞍部显著性证据 |
 | `width_z_um`, `width_t_um` | 粗细/PSF 偏倚审计 |
 | `track_id`, `track_length_um`, `longest_no_gap_um`, `max_internal_gap_um`, `strong_seed_count` | 纵向轨迹及长度证据 |
+| `geometry_grid_um`, `geometry_downsample_factor`, `local_refinement_status` | 中心线和损伤定位的几何网格、降采样倍率及局部全分辨率精化证据 |
+| `fluorescence_comparability`, optional `tracer_staining_batch`, optional `repeat_scan_history` | 跨数据绝对强度/计数可比性；拍摄日期不是通用字段，仅多时间点、复扫或光漂白实验记录时间/曝光历史 |
 
 ## 3. 可靠性标签
 
@@ -61,6 +65,19 @@
 
 若多数未统计荧光来自短轨迹，应明确区分“降低阈值不能恢复”和“短结构被主长度规则排除”。不得为了减少画面上的未标记亮点而自动把短轨迹并入正式计数。
 
+### 3.1 曲线级可靠性
+
+逐距离可靠性不能代替整条计数–距离曲线的可靠性。`analysis_config.json.reliability_policy` 还必须预注册 `curve_status` 判据，至少记录：
+
+- `reliable_distance_fraction`；
+- 多数参数配置是否保持预注册趋势方向；
+- 参数包络是否跨越趋势方向或主要解释边界；
+- 是否由单个零计数、弱事件、边界截面或组织掩膜不稳定截面主导。
+
+基线建议：`reliable` 距离比例低于 60%、多数配置不保持趋势或包络跨越解释方向时，整条曲线标为 `approximate_only` 或 `not_for_precise_curve_inference`。可以在表中保留基础整数和包络，但报告不得把它表述为精确曲线。单个零计数、零包络宽度的截面不自动证明整条曲线可靠。
+
+若数据来自不同样本或设备且没有经验证的荧光归一化，`fluorescence_comparability=not_established`。此时不得把跨数据曲线高度、下降率或绝对计数差异直接解释为生物学差异；原始强度会同时受示踪剂、染色、仪器、曝光和扫描历史影响。拍摄日期时间不是通用必填项；只有多时间点、同一视野复扫或明确光漂白实验才分析时间/曝光历史。
+
 ## 4. 输出文件
 
 建议采用以下稳定文件名，便于跨项目脚本汇总：
@@ -79,6 +96,7 @@
 - `tracks.csv`：沿 `s` 三维轨迹、强种子数、占用层、无间隙长度、最大内部间隙和主长度指标。
 - `axon_counts_3d.csv`：每个距离的最终计数、参数包络、可靠性和证据。
 - `deblending_sensitivity_long.csv`：弱/强阈值、峰间距、显著性、链接半径等全部配置的逐距离结果。
+- `robustness_evaluation.csv/.json/.md`：预注册跨设备挑战的趋势、漏斗、方向性、可靠性和曲线级评估结果。
 - `width_audit.csv`：按距离和/或接受状态的物理表观宽度统计。
 - `axon_counts_3d.png`：计数–距离曲线及参数包络。
 - `crossing_qc_3d.png` 或逐距离质控图集：截面交点证据。
@@ -122,7 +140,7 @@
 
 至少包含：
 
-`distance_um, s_um, count_base, count_low, count_high, strong_target_count, weak_hysteresis_recovered_count, short_track_candidate_count, status, flags, support_domain, valid_support_count, support_domain_count, valid_support_fraction, ambiguous_count, rejected_count, method_version`
+`distance_um, s_um, count_base, count_low, count_high, strong_target_count, weak_hysteresis_recovered_count, short_track_candidate_count, status, curve_status, flags, support_domain, valid_support_count, support_domain_count, valid_support_fraction, ambiguous_count, rejected_count, method_version`
 
 缺支撑时 `count_base/count_low/count_high` 写空值，并保留同一距离行与支撑证据。敏感性实验的每个配置另存完整结果表，不以最终包络覆盖原始配置计数。
 
@@ -139,8 +157,12 @@
 6. 粗细审计结果及计数是否明显依赖表观宽度或亮峰。
 7. 灵敏度如何计算：哪些参数取哪些低/高值，包括弱/强阈值、峰间距、显著性和链接半径；包络不是置信区间。
 8. 哪些距离可靠、近似或不可靠及具体图像证据。
-9. 为什么没有用二维 MIP 做最终计数。
-10. 范围限制：未覆盖神经段、外推禁止条件、不可分辨的接触纤维、短轨迹、饱和、拼接和弱信号。
-11. 原始输入未修改以及所有输出、图、配置和版本的文件索引。
+8a. 整条曲线的曲线级可靠性是什么；为什么不把单个零计数或低包络截面外推为整条曲线精确。
+9. 为什么没有用二维 MIP 做最终计数；精确目标截面组织掩膜如何防止粗 MIP 带泄漏。
+10. 几何定位网格是否降采样，降采样倍率/物理间距、局部精化和几何不确定度如何影响结果。
+11. 荧光可比性及其依据；何时只能比较各数据内部趋势或重采样相对形态而不能比较跨数据绝对值。若为多时间点/复扫实验，再报告时间与曝光历史。
+12. 若使用鲁棒性挑战集，哪些挑战通过、失败或被正确降级；为什么挑战通过不等于计数准确。
+13. 范围限制：未覆盖神经段、外推禁止条件、不可分辨的接触纤维、短轨迹、饱和、拼接和弱信号。
+14. 原始输入未修改以及所有输出、图、配置和版本的文件索引。
 
 若分析只完成探索预览而非正式三维计数，报告应明确写“未完成正式定量”，不能输出看似最终的整数表。

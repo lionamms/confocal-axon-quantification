@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.7.1] - 2026-12-30
+
+### Added
+
+- Cross-device robustness-challenge protocol and `scripts/robustness_eval.py` for relative arc-length trends, funnel additivity, directional deblending response, strong-seed constraints, reliability/envelope consistency, and curve-level usability.
+- Curve-level `curve_status` criteria in addition to per-distance reliability.
+- Exact target-section tissue evidence requirements, boundary-contact reporting, and out-of-tissue candidate leakage QC.
+- Separate provenance for downsampled geometry grids, final 3D detection grids, uncertainty, and local refinement.
+- Series semantics for raw/deconvolved/merged/tile/thumbnail/duplicate content and streaming strategy for large volumes.
+- Synchronized v1.7.1 DeepSeek/general-harness prompt with Appendices A-G.
+
+### Changed
+
+- Robustness-challenge success is explicitly separated from absolute-count accuracy validation.
+- Fluorescence intensity/count comparability is treated generically across samples and instruments without requiring unvalidated normalisation.
+- Acquisition date is not a general required variable; time and exposure history are recorded only for time series, repeated scans of the same field, photobleaching studies, or explicit user requests.
+- Updated the bilingual README and method references for v1.7.1.
+
 ## [1.6.1] - 2026-12-24
 
 ### Added

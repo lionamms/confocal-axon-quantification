@@ -1,10 +1,10 @@
 cff-version: 1.2.0
 message: "If you use this skill in academic work, please cite it using these metadata."
 title: "confocal-axon-quantification"
-abstract: "A reusable dual-format agent instruction package for three-dimensional confocal quantification of regenerating axons along a curved nerve, with explicit calibration QC, manual and marker-free injury localization, orientation-invariant automatic direction inference, candidate-funnel deblending, and coordinate-equivariance regression."
+abstract: "A reusable agent-skill package for three-dimensional confocal quantification of regenerating axons along a curved nerve, with explicit calibration QC, manual and marker-free injury localization, orientation-invariant direction inference, exact-section tissue evidence, candidate-funnel deblending, coordinate-equivariance regression, curve-level reliability, and cross-device robustness challenge evaluation."
 type: software
-version: 1.6.1
-date-released: 2026-12-24
+version: 1.7.1
+date-released: 2026-12-30
 authors:
   - name: "The confocal-axon-quantification contributors"
 license: MIT

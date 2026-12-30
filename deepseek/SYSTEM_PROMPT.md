@@ -1,10 +1,18 @@
-# DeepSeek-compatible system prompt: confocal-axon-quantification v1.6.1
+﻿# DeepSeek-compatible system prompt: confocal-axon-quantification v1.7.1
+
+
 
 Use the complete method specification below for three-dimensional confocal quantification of regenerating axons. Do not output formal counts from a 2D MIP alone, and do not invent images, evidence, or parameters.
 
-This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Reference files are expanded in Appendices A-E. When the harness can access the bundled scripts, use confocal_io.py, injury_annotation.py, auto_injury.py, and direction_regression.py. Marker-free runtime inference uses only an unannotated grayscale MIP as geometric evidence; final quantification still requires the calibrated 3D volume.
+
+
+This is the self-contained v1.7.1 DeepSeek/general-harness prompt pack. Reference files are expanded in Appendices A-F, and script contracts are in Appendix G. When the harness can access the bundled scripts, use confocal_io.py, injury_annotation.py, auto_injury.py, direction_regression.py, and robustness_eval.py. Marker-free runtime inference uses only an unannotated grayscale MIP as geometric evidence; final quantification still requires the calibrated 3D volume. Acquisition date is not a general required field; time/exposure history is used only for time series, repeat scans, photobleaching studies, or explicit user requests.
+
+
 
 ---
+
+
 
 # 三维共聚焦视神经再生轴突定量分析
 
@@ -14,6 +22,7 @@ This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Referenc
 
 - 输入的最终定量依据必须是具有 Z 维度且 X/Y/Z 物理体素尺寸均可验证为正值的体积数据。只有 MIP、单张切片、缺失/未验证物理校准的数据只能用于预览；`extract` 成功或生成 sidecar 不等于校准完成，正式计数前必须检查 `calibration_status`/`quantification_ready` 或在外部记录可审计的人工校准依据。
 - 该方法计数的是沿神经走向由合格三维信号支撑的截面交点，不等同于连通域数量，也不等同于三维空间中互不接触的“独立轴突”数量。
+- 跨设备或不同采集条件的数据只有在物理配准和荧光可比性得到证明后才能比较绝对计数；否则只能作为鲁棒性挑战集，检验各数据内部的相对弧长趋势、漏斗、去混合、可靠性和参数包络是否自洽。挑战集结果不是计数准确度的真值验证。
 - 原始文件始终只读。配置、派生体积、标签、表格和质控图写入工作目录，最终结果写入输出目录。
 
 ## 定量契约
@@ -27,6 +36,9 @@ This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Referenc
 5. 最短合格长度及其指标；分支规则；同一连通域出现多个交点时的拆分、接受或模糊判定规则。
 6. 三维分割的 `T_low/T_high` 与目标截面峰追踪的 `T_weak/T_strong` 分别定义；写明各自作用对象、比较方式、短轨迹候选层，以及是否计入正式计数。
 7. 基础参数、敏感性上下界、可靠性判定策略、质控图、结果表和方法版本。
+8. 跨样本荧光是否经过可审计归一化，以及 `fluorescence_comparability` 状态；记录会影响强度比较的染色/仪器/曝光/增益和采集后处理差异。拍摄日期时间不是通用必填项；只有时间序列、同一视野重复扫描、光漂白实验或用户明确要求时才记录并提供时间/漂白信息。
+9. 几何分辨率来源：中心线、损伤定位、工作带和最终目标截面各自使用的原始或降采样网格；粗几何 MIP 的降采样倍率和物理间距必须传播到几何不确定度，最终三维计数网格不能冒充几何定位分辨率。
+10. 组织带定义如何精确落到每个目标 `s_i` 截面，以及逐距离和整条曲线的可靠性策略；不能用沿 `s` 大尺度平滑的 MIP 掩膜替代精确截面组织证据。
 
 能从元数据或用户材料中无歧义确定的内容直接采用并记录。只有选择会改变生物学解释或输出范围、且无法从现有材料判断时，才向用户提出一个聚焦的问题。
 
@@ -36,13 +48,13 @@ This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Referenc
 
 优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸、`calibration_status` 和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出归一化 `(Z,Y,X)` `.npy` 和 sidecar，并在正式定量前确认 `calibration_status=calibrated` 且 `quantification_ready=true`；否则只作预览或按人工可审计校准显式覆盖。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
 
-记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。
+记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域；同时记录与当前样本相关的染色/成像强度条件。series 选择需区分 raw、deconvolved、merged、未融合 tile、thumbnail、macro、phase 和重复处理副本；名称相近时保留取舍理由，不能只凭 `recommended_series`。对无法整体载入的大体积，优先按 Z 平面或 tile 流式读取，并保存流式 MIP/拉直网格的来源信息；不得把低内存降采样结果误写成原始全分辨率结果。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。没有经验证的荧光归一化时，`fluorescence_comparability=not_established`，只能比较重采样后的相对形态/趋势或各样本内部趋势，不能比较跨样本绝对计数和原始强度。若存在多时间点、同一视野重复扫描或明确的光漂白/衰减实验，另按其 T 轴和曝光历史处理。细节见 [data-and-formats.md](references/data-and-formats.md)。
 
 ### 2. 建立神经几何并确定损伤原点
 
 先由组织掩膜、追踪或人工标记得到一条粗中心线，再确定规则的工作带、弧长和法向。定义 `s` 从近端指向远端；若起点方向相反，先翻转曲线，不能沿用固定符号解释强度下降。
 
-将原始体积重采样为 `V[z, t, s]`。新网格的 `Δz、Δt、Δs` 必须记录；插值或过采样不会增加原始分辨率。检查工作带是否被曲率、视野边缘或孔洞截断，并为重采样体积生成 `valid[z, t, s]` 覆盖掩膜。
+将原始体积重采样为 `V[z, t, s]`。新网格的 `Δz、Δt、Δs` 必须记录；插值或过采样不会增加原始分辨率。若中心线或损伤原点由降采样 MIP 获得，记录几何网格物理间距、降采样倍率和中心线不确定度，并在损伤过渡附近用全分辨率或较细网格做一次有记录的局部几何精化；最终计数网格的细化不能追溯性提高粗定位网格的几何精度。检查工作带是否被曲率、视野边缘或孔洞截断，并为重采样体积生成 `valid[z, t, s]` 覆盖掩膜及独立几何风险层。
 
 损伤原点的证据优先级为：已知坐标/ROI、独立标记通道或病理标志、人工标注线/轮廓、项目校准的自动 MIP 定位、最后才是无约束强度梯度。彩色标注 JPEG/PNG 只用于几何、训练校准或复核，不得用于定量强度；定量信号始终来自原始校准体积。人工红线可用 `scripts/injury_annotation.py detect` 检测并映射，再用 `intersect` 与物理中心线求交；红色候选是否唯一、边界接触、映射纵横比和 QC overlay 都必须记录。
 
@@ -58,7 +70,7 @@ This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Referenc
 
 在垂直于神经走向的 Z–横向平面估计缓慢变化背景。默认不对 `s` 平滑以保留损伤边界。对原始体积做正部扣背景，随后施加温和三维平滑；由于低值无效区会在普通平滑中向有效区“渗入”，滤波必须只使用受控的有效支撑（例如带掩膜的归一化卷积），或在明确记录填充规则后仍保持无效区为无效。明确记录最终信号 `S` 的定义和阈值所在单位。
 
-背景核、去噪核和阈值必须按当前数据标定。示例文件中的样本数、强度值或最短长度不是通用常数。强度值和荧光条件不跨样本直接比较；比较样本间结果时说明采集归一化是否成立。
+背景核、去噪核和阈值必须按当前数据标定。示例文件中的样本数、强度值或最短长度不是通用常数。强度值和荧光条件不跨样本直接比较；比较样本间结果时说明采集归一化是否成立。示踪剂浓度、染色效率、仪器增益和曝光会使弱远端信号在不同样本中出现不同程度的可见性，不能仅靠降低阈值“恢复”后把新增事件全部视为真实轴突。只有明确的重复扫描、光漂白实验或 T 时间序列才把扫描历史/曝光累积作为时间相关混杂分析。
 
 ### 4. 分割合格三维结构
 
@@ -78,6 +90,8 @@ This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Referenc
 对每个距离 `d_i` 计算 `s_i = s_injury + d_i`，且 `s_i` 及其检查窗口必须完整落入有效支撑范围；不得向神经范围外外推。
 
 候选交点来自目标截面附近的窄三维邻域，但最终交点必须在目标截面 `s_i` 的 Z–横向平面或其已校准的连续截面上得到确认。窄切片最大值投影只能用于发现弱信号或检查连续性，不能把切片 MIP 的峰直接当交点数。
+
+组织资格必须在精确目标截面或其校准连续截面上复核。沿 `s` 大尺度平滑得到的 MIP 组织带只能用于发现，不能单独定义截面组织范围，因为它会把邻近层的组织或亮点“抹”到当前截面背景。每个候选还必须满足 `in_target_section_tissue=true`；报告截面组织边界距离/接触比例、候选落在组织掩膜外的泄漏比例及掩膜沿 `s` 的最大闭合尺度。若精确截面组织轮廓不可稳定确定，该距离不得只凭粗 MIP 工作带接受候选。
 
 当组织密集、轴突接触或“可见荧光多但连通簇计数少”时，不得只用目标平面的连通面积或二维连通域数作为轴突数。采用两层证据：
 
@@ -108,13 +122,20 @@ This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Referenc
 
 开始分割前在配置中写明可靠性策略，包括允许的有效支撑、饱和/边界污染、未决 `ambiguous` 比例、单弱事件影响和参数包络判据。对每个距离按该策略给出 `reliable`、`approximate` 或 `unreliable` 并列出证据。有效支撑缺失、强饱和或边界主导、合并对象无法拆分、结果依赖单个弱事件或参数包络改变解释时，应降级并解释；不得只凭计数大小判定可靠性。支撑不足时计数用空值而不是 `0`。
 
-报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离漏斗和限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
+除逐距离状态外，再给出整条曲线的 `curve_status`。预注册至少一个曲线级门槛（基线建议：`reliable` 距离比例 `<60%`、多数配置不保持预期趋势、或参数包络跨越趋势方向时不得称整条曲线精确）。单个零计数截面即使包络宽度为零，也不自动证明整条曲线可靠；必须结合相邻距离、组织掩膜和曲线级包络判断。
+
+报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离与曲线级可靠性、逐距离漏斗、荧光可比性和几何分辨率限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
+
+若任务是把多设备数据用作鲁棒性挑战集，而非估计绝对准确度，按 [robustness-challenge.md](references/robustness-challenge.md) 预注册并运行趋势、漏斗可加性、去混合方向性、强种子约束、可靠性/包络一致性和曲线级可用性检查。可用 `scripts/robustness_eval.py` 生成机器可读评估表；结果只能证明流程自洽和失败模式是否被正确识别，不能再标为计数真值验证。
 
 ## 完成前检查
 
 - [ ] 原始数据未被修改，输入哈希、软件版本和全部参数可追溯。
+- [ ] 跨样本强度/计数的 `fluorescence_comparability` 已判断；不能证明可比时未把跨设备绝对计数或原始强度解释为生物学差异。拍摄日期不是通用必填项；多时间点、复扫或光漂白实验已单独记录时间/曝光历史。
 - [ ] 物理轴、单位、通道和有效掩膜已核对；未把缩略图、时间点或拼接块误作 Z。
+- [ ] series 的 raw/deconvolved/merged/tile/duplicate 语义已核对；大体积流式读取或降采样步骤有来源、物理间距和内存策略记录。
 - [ ] 中心线、方向、损伤原点、弧长和重采样网格已由质控图确认。
+- [ ] 几何定位网格与最终三维检测网格分别记录；降采样几何 MIP 的间距、倍率、不确定度和局部精化结果已报告，未用最终插值网格冒充原始定位分辨率。
 - [ ] 若使用人工红线标注，已保存原标注、唯一性/映射/中心线交点、近端方向依据、标注不确定度和是否进行过梯度精化的证据；标注 JPEG 未被用作定量强度。
 - [ ] 若使用无人工标记的自动定位，已保存未标注 MIP 输入、自动中心线、方向对比度、特征曲线、损伤峰显著度、置信度/不确定度和 `auto_reliable|auto_approximate|auto_ambiguous`；未把调试用彩色标记当作运行时输入。
 - [ ] 最终资格来自完整三维对象，交点来自目标截面或连续截面证据，MIP 仅用于发现和展示。
@@ -124,7 +145,10 @@ This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Referenc
 - [ ] 若使用强/弱滞回追踪，弱目标峰必须连接到强种子和合格三维轨迹；短于主长度标准的候选单独保存。
 - [ ] 每个距离均有候选漏斗，能区分阈值损失、短轨迹、无强种子、无三维标签、边界和模糊损失。
 - [ ] 每个可分辨候选只有一个互斥终态；阶段计数和终态计数没有被混加为同一层漏斗。
+- [ ] 候选在精确目标截面上属于组织内；已报告组织边界接触/掩膜外泄漏比例，未用沿 `s` 大尺度平滑 MIP 带代替截面组织证据。
 - [ ] 参数敏感性包络和可靠性理由已逐距离报告，不将它表述为置信区间。
+- [ ] 已分别报告逐距离与曲线级可靠性；低可靠距离比例、零计数截面和包络是否足以阻止整条曲线的精确解释已明确说明。
+- [ ] 若作为跨设备鲁棒性挑战集，趋势、漏斗可加性、去混合方向性、强种子对照、可靠性和包络检查已运行并逐项报告，且未把挑战通过写成绝对计数准确。
 - [ ] 原始预览、拉直图、逐截面图、对象/交点表、计数表和摘要相互一致。
 
 ## 按需参考
@@ -133,15 +157,14 @@ This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Referenc
 - 多峰/脊线去混合、强/弱轨迹和候选漏斗：[deblending-and-audit.md](references/deblending-and-audit.md)
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
+- 多设备鲁棒性挑战集、荧光可比性和曲线级判定：[robustness-challenge.md](references/robustness-challenge.md)
 - 人工损伤标注、方向锚定、梯度精化及跨坐标等变测试：[injury-origin.md](references/injury-origin.md)
 - 多格式元数据盘点与带校准状态检查的 ZYX 体积提取：`scripts/confocal_io.py`
 - 红色人工损伤线检测、坐标映射与中心线求交：`scripts/injury_annotation.py`
 - 无人工标记 MIP 的自动中心线、近端方向和损伤原点推断：`scripts/auto_injury.py`
 - 自动方向在旋转、镜像、转置、强度缩放和重采样下的坐标回归：`scripts/direction_regression.py`
+- 趋势、漏斗、去混合方向性、强种子约束和可靠性/包络的挑战集评估：`scripts/robustness_eval.py`
 
-
-
----
 
 # Appendix A: Algorithm specification
 
@@ -179,6 +202,8 @@ This is the self-contained v1.6.1 DeepSeek/general-harness prompt pack. Referenc
 7. 用带物理刻度的拉直图检查神经带连续性、边界锯齿、法向翻转和工作带截断。
 
 若中心线精度不足以支撑工作带，先用更窄的初始带完成粗定位，再精化中心线并重新拉直。每次几何变化都使旧原点、标签和计数失效。
+
+几何定位网格和最终检测网格必须分别记录：中心线/工作带/损伤原点在哪一个物理网格获得，最终三维目标截面在哪一个网格确认。若粗定位使用降采样 MIP，记录原 MIP XY 间距、MIP 的 XY 物理间距、降采样倍率、是否抗锯齿/最大投影及估计的定位不确定度。损伤过渡附近应尽可能用较细网格做一次局部几何精化；不得用目标截面的过采样网格追溯性消除粗 MIP 定位偏差。
 
 上述 `c(s)=(x(s),y(s))` 与 `Z–t` 截面模型假定：在目标工作带和检查窗口内，神经中心线的离面（Z）变化相对 Z 采样/PSF 足够小，可把近似垂直于 XY 切线的 `(Z,t)` 平面作为目标截面。若 Z 方向弯曲会改变截面法向或让同一工作带跨越多个组织层，必须改用三维中心线/斜截面重采样并重新验证；无法校准时将相关距离标为不可评估，不得沿用 XY-only 法向。
 
@@ -277,6 +302,8 @@ s_i = s_injury + d_i
 在 `analysis_config.json` 中预定义 `support_domain`（例如完整 `(z,t)` 截面、组织带掩膜或拼接有效区）以及 `s` 窗口半宽 `w`。默认把
 `valid_support_fraction` 定义为：在 `support_domain` 与 `|s-s_i|<=w` 的交集内，`valid=true` 体素数除以该交集体素总数；若采用面积/采样层加权，必须写明权重。报告至少保存分子、分母、`support_domain` 定义和缺失区间。
 
+截面组织资格应在精确目标 `s_i` 的 `(z,t)` 平面或其校准连续截面上复核，并写入 `target_section_tissue_mask` 与 `in_target_section_tissue`。允许用原始体积或未扣背景的低频组织信号确定该截面轮廓；若跨多个 `s` 平滑或使用 MIP 拉直图辅助，必须记录沿 `s` 的最大平滑/闭合尺度，并验证它没有把邻近层亮点抹入当前截面或把暗背景纳入组织。候选在该精确截面组织内是接受条件；同时保存边界距离、边界接触数和 `candidate_outside_tissue_count`。精确截面轮廓不可稳定获得时，降低支撑和可靠性，不能用工作带外框代替。
+
 ### 6.2 候选发现
 
 在 `s_i` 附近的小三维窗口内发现候选，以容忍轻微中心线误差和染色中断。截面宽度 `±w` 应以物理长度设定并做敏感性检查。
@@ -360,7 +387,6 @@ accepted_total = accepted_strong_target + accepted_weak_hysteresis_recovered
 每个距离还必须保存两类漏斗证据。第一阶段是允许重叠的发现层计数：低于弱阈值的局部峰估计、弱阈值可分辨峰、强峰、进入任一纵向轨迹的峰；这些数字用于说明信号在哪一层消失，不相加为候选总数。第二阶段是互斥的 `terminal_status` 计数（见 6.5），其和必须等于候选总数，并分别给出强目标接受数和弱滞回恢复数。只有这样才能区分阈值损失、纵向轨迹损失和归属损失。
 
 
----
 
 # Appendix B: Multi-format intake and calibration
 
@@ -408,6 +434,8 @@ python scripts/confocal_io.py extract input.czi \
 - 全部 series、axes、shape、dtype、压缩和分辨率层级；
 - 通道数、通道名称/波长/伪彩信息；
 - Z、时间、位置、拼接块和重复扫描信息；
+- 影响荧光强度的示踪剂/染色批次、仪器、物镜、激光、曝光、增益/驻留时间和线平均；拍摄日期时间仅在多时间点、复扫、光漂白实验或用户要求时记录；
+- series 语义：raw、deconvolved、merged、未融合 tile、thumbnail、macro、phase、重复处理副本；
 - X/Y/Z 物理尺寸及单位，确认是否经过缩放；
 - 强度范围、饱和比例、零值/缺失值；
 - 主分析对象及排除的缩略图、macro 图、预览或辅助 series。
@@ -425,6 +453,8 @@ python scripts/confocal_io.py extract input.czi \
 
 - 优先使用厂商读取器或经验证的多格式显微镜库直接读取目标体积和元数据。`inspect` 会自动尝试已安装的对应 backend；缺失依赖不会崩溃，而会返回安装提示和其它可用 fallback。
 - 记录所选 scene/position、time、channel 和 Z 层范围。若库的轴顺序与厂商界面不同，用一小块已知区域做值级核对。
+- 同一容器可能同时保存 raw、deconvolved、merged、未融合 mosaic tile、phase、thumbnail 或重复处理副本。按名称、采集设置、尺寸、邻接几何和用户说明共同选择主体积；保留排除列表及理由。默认不能把处理和未处理副本混合统计，也不能把 mosaic 子块误作 Z。
+- 体积超过可用内存时，允许按 Z 平面、tile 或输出网格流式读取。必须记录流式路径、每次读取的区域、内存策略、是否形成降采样 MIP、其物理间距/倍率，以及最终三维目标截面的读取方式。流式读取或降采样不得被描述为无损全分辨率导出。
 - 无直接读取能力时，导出完整位深和校准的 TIFF/OME-TIFF；核对维数、强度直方图和体素尺寸后再分析。不要把压缩截图或屏幕导出用于定量。
 
 当前内置适配：
@@ -483,6 +513,7 @@ OME 和 ImageJ 物理尺寸只接受能明确换算为 µm 的单位；遇到无
 - 检查通道在近零和最大值附近的堆积、饱和像素比例及其位置。饱和会压低峰间距并扩大亮区，不能通过平滑消除。
 - 检查图像边缘、拼接边缘和视野缺口。边缘梯度不是生物信号；遮挡/缺失区域应进入无效掩膜。
 - 保留原始强度用于定量；对数、γ、LUT 或分位数拉伸只用于预览显示，并在图中注明。
+- 不同样本的示踪剂、染色、仪器响应、曝光和扫描历史会改变可见荧光强度。没有标准珠、稳定参考通道、经验证强度归一化或明确的同结构重复扫描时，`fluorescence_comparability=not_established`，不能比较跨样本绝对计数或原始强度。拍摄日期本身不是通用变量；只有明确的纵向复扫、T 时间序列或光漂白实验才分析时间与曝光累积。
 
 ## 6. 接入完成条件
 
@@ -492,10 +523,10 @@ OME 和 ImageJ 物理尺寸只接受能明确换算为 µm 的单位；遇到无
 2. X、Y、Z 分别对应哪个数组轴，体素尺寸和单位是什么；
 3. 哪些区域因边界、拼接、饱和、缺失或辅助结构无效；
 4. 神经的大致走向、工作带宽度和可能的损伤区域；
-5. 若重采样或拼接，是否保存了可追溯的输入、映射和有效掩膜。
+5. 若重采样或拼接，是否保存了可追溯的输入、映射和有效掩膜；
+6. 主体积是否为 raw/merged series，哪些处理副本/tile/thumbnail 被排除；
+7. 荧光归一化依据与 `fluorescence_comparability` 是否允许跨数据比较绝对值；若不允许，报告是否已把任务限定为各数据内部趋势/重采样相对形态或鲁棒性挑战集。拍摄日期仅作为可选实验历史，不设为通用必填项。
 
-
----
 
 # Appendix C: Section deblending, tracking, and candidate funnel
 
@@ -631,6 +662,8 @@ A_rel = A_abs / max(peak, epsilon)
 
 参数包络仍是算法敏感性范围，不是置信区间。若包络会改变主要生物学解释、密度区无法拆分或结果依赖单弱事件，应降低可靠性等级。
 
+完成敏感性后做输出方向性审计：升高弱/强阈值、主长度门槛、最小峰间距，或降低链接半径和允许间隙时，不应系统性增加接受数；反向变化也不应系统性减少。个别距离可因一对一轨迹竞争而不单调，但应报告通过比例和具体例外，不能用后处理强制单调。另检查参数包络是否跨越趋势方向，并把它纳入整条曲线的可靠性；不能只凭单距离包络判定整条曲线可用。
+
 ## 8. 质控图标记
 
 逐距离 `Z–t` 图应至少区分：
@@ -653,8 +686,6 @@ A_rel = A_abs / max(peak, epsilon)
 - 近端密集区分割和参数敏感性通常更差；
 - 尺寸/粗细审计只能降低系统偏倚，不能替代光学分辨率。
 
-
----
 
 # Appendix D: Manual and marker-free injury localization and direction
 
@@ -816,8 +847,6 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 三维流程图、拉直图和最终摘要必须叠加显示红线标注范围、中心线交点、最终原点及不确定度区间。仅有最终一个点不足以复核。
 
 
----
-
 # Appendix E: QC, reliability, schemas, and reporting
 
 # 质控、可靠性与报告
@@ -834,6 +863,7 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 6. **候选漏斗**：逐距离展示可分辨局部峰、强峰、强目标接受、弱滞回恢复，以及因短轨迹、无强种子、无三维标签、边界或模糊而排除的数量。
 7. **粗细偏倚审计**：按目标峰的表观物理宽度或峰值分层展示计数；宽度默认是 QC 指标，不是过滤阈值。
 8. **敏感性曲线**：每个距离的基础计数、参数包络和各配置结果；图形标注为参数敏感性，不写置信区间。
+9. **精确截面组织掩膜**：在每个目标 `s_i` 上展示截面组织轮廓、边界距离和落在掩膜外的候选；不得只展示沿 `s` 平滑后的 MIP 组织带。
 
 图只用于质控时也应保存原始未拉伸数据版本，以便复核显示是否制造了视觉信号。
 
@@ -845,6 +875,7 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 |---|---|
 | `valid_support_fraction` | 按 `analysis_config.json.support_domain` 定义的分子/分母；同时保存 `valid_support_count`、`support_domain_count`、窗口半宽 `w` 和缺失区间 |
 | `saturated_fraction` | 目标截面相关组织带中饱和像素比例 |
+| `target_section_tissue_fraction`, `candidate_outside_tissue_count`, `tissue_boundary_contact_count` | 精确目标截面的组织支撑、掩膜外候选泄漏和边界接触；粗 MIP 组织带不能替代该证据 |
 | `injury_origin_source`, `s_injury_um`, `injury_uncertainty_um` | 原点来自人工标注、标注+梯度精化还是纯梯度，以及基本不确定度 |
 | `annotation_status`, `direction_status` | 红线唯一性、映射/交点是否为 `intersection/ambiguous/unmapped`，以及近端方向是否已锚定 |
 | `gradient_support`, `delta_s_vs_annotation_um` | 标注允许区间内是否存在足够梯度、精化移动量；梯度冲突不得覆盖标注 |
@@ -863,6 +894,8 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 | `peak_signal`, `prominence_abs`, `prominence_rel` | 峰可靠性与鞍部显著性证据 |
 | `width_z_um`, `width_t_um` | 粗细/PSF 偏倚审计 |
 | `track_id`, `track_length_um`, `longest_no_gap_um`, `max_internal_gap_um`, `strong_seed_count` | 纵向轨迹及长度证据 |
+| `geometry_grid_um`, `geometry_downsample_factor`, `local_refinement_status` | 中心线和损伤定位的几何网格、降采样倍率及局部全分辨率精化证据 |
+| `fluorescence_comparability`, optional `tracer_staining_batch`, optional `repeat_scan_history` | 跨数据绝对强度/计数可比性；拍摄日期不是通用字段，仅多时间点、复扫或光漂白实验记录时间/曝光历史 |
 
 ## 3. 可靠性标签
 
@@ -883,6 +916,19 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 
 若多数未统计荧光来自短轨迹，应明确区分“降低阈值不能恢复”和“短结构被主长度规则排除”。不得为了减少画面上的未标记亮点而自动把短轨迹并入正式计数。
 
+### 3.1 曲线级可靠性
+
+逐距离可靠性不能代替整条计数–距离曲线的可靠性。`analysis_config.json.reliability_policy` 还必须预注册 `curve_status` 判据，至少记录：
+
+- `reliable_distance_fraction`；
+- 多数参数配置是否保持预注册趋势方向；
+- 参数包络是否跨越趋势方向或主要解释边界；
+- 是否由单个零计数、弱事件、边界截面或组织掩膜不稳定截面主导。
+
+基线建议：`reliable` 距离比例低于 60%、多数配置不保持趋势或包络跨越解释方向时，整条曲线标为 `approximate_only` 或 `not_for_precise_curve_inference`。可以在表中保留基础整数和包络，但报告不得把它表述为精确曲线。单个零计数、零包络宽度的截面不自动证明整条曲线可靠。
+
+若数据来自不同样本或设备且没有经验证的荧光归一化，`fluorescence_comparability=not_established`。此时不得把跨数据曲线高度、下降率或绝对计数差异直接解释为生物学差异；原始强度会同时受示踪剂、染色、仪器、曝光和扫描历史影响。拍摄日期时间不是通用必填项；只有多时间点、同一视野复扫或明确光漂白实验才分析时间/曝光历史。
+
 ## 4. 输出文件
 
 建议采用以下稳定文件名，便于跨项目脚本汇总：
@@ -901,6 +947,7 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 - `tracks.csv`：沿 `s` 三维轨迹、强种子数、占用层、无间隙长度、最大内部间隙和主长度指标。
 - `axon_counts_3d.csv`：每个距离的最终计数、参数包络、可靠性和证据。
 - `deblending_sensitivity_long.csv`：弱/强阈值、峰间距、显著性、链接半径等全部配置的逐距离结果。
+- `robustness_evaluation.csv/.json/.md`：预注册跨设备挑战的趋势、漏斗、方向性、可靠性和曲线级评估结果。
 - `width_audit.csv`：按距离和/或接受状态的物理表观宽度统计。
 - `axon_counts_3d.png`：计数–距离曲线及参数包络。
 - `crossing_qc_3d.png` 或逐距离质控图集：截面交点证据。
@@ -944,7 +991,7 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 
 至少包含：
 
-`distance_um, s_um, count_base, count_low, count_high, strong_target_count, weak_hysteresis_recovered_count, short_track_candidate_count, status, flags, support_domain, valid_support_count, support_domain_count, valid_support_fraction, ambiguous_count, rejected_count, method_version`
+`distance_um, s_um, count_base, count_low, count_high, strong_target_count, weak_hysteresis_recovered_count, short_track_candidate_count, status, curve_status, flags, support_domain, valid_support_count, support_domain_count, valid_support_fraction, ambiguous_count, rejected_count, method_version`
 
 缺支撑时 `count_base/count_low/count_high` 写空值，并保留同一距离行与支撑证据。敏感性实验的每个配置另存完整结果表，不以最终包络覆盖原始配置计数。
 
@@ -961,18 +1008,127 @@ MIP 仅用于中心线、方向和损伤原点的几何定位，不能用于最�
 6. 粗细审计结果及计数是否明显依赖表观宽度或亮峰。
 7. 灵敏度如何计算：哪些参数取哪些低/高值，包括弱/强阈值、峰间距、显著性和链接半径；包络不是置信区间。
 8. 哪些距离可靠、近似或不可靠及具体图像证据。
-9. 为什么没有用二维 MIP 做最终计数。
-10. 范围限制：未覆盖神经段、外推禁止条件、不可分辨的接触纤维、短轨迹、饱和、拼接和弱信号。
-11. 原始输入未修改以及所有输出、图、配置和版本的文件索引。
+8a. 整条曲线的曲线级可靠性是什么；为什么不把单个零计数或低包络截面外推为整条曲线精确。
+9. 为什么没有用二维 MIP 做最终计数；精确目标截面组织掩膜如何防止粗 MIP 带泄漏。
+10. 几何定位网格是否降采样，降采样倍率/物理间距、局部精化和几何不确定度如何影响结果。
+11. 荧光可比性及其依据；何时只能比较各数据内部趋势或重采样相对形态而不能比较跨数据绝对值。若为多时间点/复扫实验，再报告时间与曝光历史。
+12. 若使用鲁棒性挑战集，哪些挑战通过、失败或被正确降级；为什么挑战通过不等于计数准确。
+13. 范围限制：未覆盖神经段、外推禁止条件、不可分辨的接触纤维、短轨迹、饱和、拼接和弱信号。
+14. 原始输入未修改以及所有输出、图、配置和版本的文件索引。
 
 若分析只完成探索预览而非正式三维计数，报告应明确写“未完成正式定量”，不能输出看似最终的整数表。
 
 
----
+# Appendix F: Cross-device robustness challenge and curve-level evaluation
 
-# Appendix F: Script contracts
+# 跨设备鲁棒性挑战集与曲线级判定
+
+## 1. 适用范围
+
+当多个数据集来自同类样本或同一生物样本，但仪器、物镜、采样、噪声、动态范围或染色条件不同，且没有独立计数真值时，可把它们作为跨设备鲁棒性挑战集。挑战集回答：
+
+1. 结论是否在预定义参数配置间保持方向和排序；
+2. 候选损失是否可由互斥漏斗追踪；
+3. 参数变化是否产生符合定义的计数响应；
+4. 不可靠结果是否被可靠性和参数包络正确降级；
+5. 未经校准的示踪剂/仪器强度差异是否被明确列为混杂，而非错误解释为生物学差异。
+
+挑战集 `pass` 仅表示流程自洽或相应失败模式被正确识别。它不证明绝对计数准确度。准确度验证需要独立人工或合成真值，且不能继续使用参与过算法调参的同一批挑战数据作为盲测。
+
+## 2. 预注册挑战项目
+
+在查看结果前，为每个 `dataset_id` 固定距离序列、参数配置集合、可靠性和曲线级门槛。
+
+### 2.1 相对弧长趋势
+
+对每个非退化配置计算损伤后距离与接受计数的 Spearman 相关系数，并比较早/晚距离组的稳健计数。基线判定可预注册为：
+
+- `pass`：至少 80% 配置满足 `rho <= -0.5` 且晚距离组中位数低于早距离组；
+- `partial`：50%–80%；
+- `fail`：低于 50%。
+
+这些阈值只用于当前挑战定义，可按研究问题修改，必须写进配置。趋势允许使用各数据内部的相对值；没有荧光可比性证明时，不比较不同设备的绝对计数曲线高度。
+
+### 2.2 候选漏斗
+
+每个距离必须满足：
+
+```text
+candidate_total = sum(互斥 terminal_status 计数)
+accepted_total = accepted_strong_target + accepted_weak_hysteresis_recovered
+```
+
+同时报告各终态占比和跨配置变化。可加性通过不代表候选归属正确；还必须复核发现层与终态层未混加，以及短轨迹、边界和模糊损失是否符合图像证据。
+
+### 2.3 去混合与阈值方向性
+
+在相同距离上检查预期的方向关系，例如：
+
+- 降低 `T_weak` 不得减少接受数，升高 `T_weak` 不得增加接受数；
+- 升高 `T_strong` 不得增加接受数；
+- 降低主长度门槛不得减少接受数，升高门槛不得增加接受数；
+- 增大最小峰间距、减小链接半径或减小允许间隙不得增加接受数；
+- 增大链接半径或允许间隙不得减少接受数。
+
+个别距离可能因一对一轨迹竞争而不单调，应报告通过比例而不是强制修改结果。基线可把 80% 通过作为挑战通过、60%–80% 为部分通过。必须另运行“只降低弱阈值但不给强种子”的配置；任何接受都说明弱峰绕过强种子约束。
+
+### 2.4 可靠性
+
+`reliable` 截面应满足预注册的支撑、饱和、边界、模糊和包络条件。`approximate` 或 `unreliable` 截面应准确指出触发证据。比较可靠组与近似组的相对包络宽度，验证分级不是只由计数大小决定。
+
+单距离可靠性不是曲线级可靠性。再预注册 `curve_status`，至少检查：
+
+- `reliable` 距离比例；
+- 多数配置是否保持预注册趋势；
+- 参数包络是否跨越趋势方向或主要生物学解释；
+- 低计数/零计数截面是否因组织掩膜不稳定而出现虚假零宽度。
+
+基线可规定 `reliable` 距离比例低于 60% 时整条曲线标为 `approximate_only` 或 `not_for_precise_curve_inference`。任何一个零计数、零宽度截面都不自动提升整条曲线。
+
+### 2.5 跨样本荧光可比性
+
+记录会影响荧光强度的染色、示踪剂/批次、仪器、物镜、激光、曝光、增益和扫描设置，以及是否存在：
+
+- 同一视野和同一结构的重复扫描（若有，再记录扫描间隔和曝光累积）；
+- 荧光标准珠或稳定参考通道；
+- 可验证的重复结构强度比；
+- 经审计的衰减模型。
+
+没有上述校准证据时，`fluorescence_comparability` 应为 `not_established`。不同样本的低计数或弱远端轨迹可能来自示踪剂强度、染色效率、仪器响应、光漂白、阈值损失、真实减少或其组合，不能据此比较绝对计数或估计荧光衰减率。拍摄日期本身不是通用挑战变量；只有明确的纵向复扫、T 时间序列或光漂白实验才分析时间顺序。
+
+## 3. 可执行检查
+
+`scripts/robustness_eval.py` 读取：
+
+- `axon_counts_3d.csv`：含 `dataset, distance_um, count_base, count_low, count_high, status`；
+- `deblending_sensitivity_long.csv`：含 `dataset, config, distance_um, accepted_total`；
+- 每个数据集的 `<dataset>_candidate_funnel.csv`。
+
+运行：
+
+```bash
+python scripts/robustness_eval.py \
+  --results-dir results \
+  --output-prefix results/robustness \
+  --min-trend-pass-fraction 0.8 \
+  --min-directional-pass-fraction 0.8 \
+  --min-curve-reliable-fraction 0.6
+```
+
+脚本输出 `robustness_evaluation.csv`、`robustness_evaluation.json` 和可读摘要。默认方向关系覆盖弱/强阈值、长度、峰间距、链接半径和间隙；若项目使用不同配置名，应通过配置文件或修改脚本参数保持显式。
+
+## 4. 解读与限制
+
+- 挑战集可以包含预期失败的数据；将不稳定数据正确判为 `fail|approximate|unreliable` 是挑战通过的一部分。
+- 不能为了让所有设备趋势一致而针对单个数据手调阈值、长度或掩膜。
+- 跨设备挑战通过不替代独立准确度验证；还需要合成曲线栈、盲法人工截面标记、重复采集和误差统计。
+- 任何参数包络仍只是预定义算法配置的敏感性范围，不是置信区间。
+
+
+# Appendix G: Script contracts
 
 - scripts/confocal_io.py: inspect and extract with explicit calibration status and safe ZYX normalization.
 - scripts/injury_annotation.py: detect and intersect manual red-line geometry plus yellow-proximal/blue-distal calibration anchors.
 - scripts/auto_injury.py: infer physical centerline, multi-evidence proximal-to-distal direction, injury origin, confidence, and uncertainty from an unannotated grayscale MIP.
 - scripts/direction_regression.py: coordinate-equivariance regression under rotations, mirrors, transpose, intensity scaling, and physical resampling.
+- scripts/robustness_eval.py: evaluate within-dataset relative arc-length trends, funnel additivity, directional response to deblending parameters, the no-strong-seed control, reliability/envelope consistency, and curve-level usability. Challenge success is not absolute-count accuracy validation.

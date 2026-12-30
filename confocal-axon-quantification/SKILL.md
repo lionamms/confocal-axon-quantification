@@ -1,8 +1,8 @@
 ---
 name: confocal-axon-quantification
-description: Inspect and analyze 3D laser-scanning confocal stacks of curved nerves, including multi-format metadata intake and normalized ZYX extraction with explicit calibration status for LSM, TIFF, OME-TIFF, CZI, LIF, ND2, and OIF/OIB, followed by hysteresis segmentation, ridge deblending, strong/weak longitudinal tracking, sensitivity analysis, candidate-funnel QC, and traceable reporting. Do not use it for MIP-only images or generic cell/particle counts.
+description: Inspect and analyze 3D laser-scanning confocal stacks of curved nerves, including multi-format metadata intake and normalized ZYX extraction with explicit calibration status for LSM, TIFF, OME-TIFF, CZI, LIF, ND2, and OIF/OIB, followed by hysteresis segmentation, ridge deblending, strong/weak longitudinal tracking, sensitivity analysis, candidate-funnel QC, traceable reporting, and cross-device robustness challenge evaluation. Do not use it for MIP-only images or generic cell/particle counts.
 metadata:
-  version: "1.6.1"
+  version: "1.7.1"
   short-description: 三维共聚焦视神经再生轴突定量分析
 ---
 
@@ -14,6 +14,7 @@ metadata:
 
 - 输入的最终定量依据必须是具有 Z 维度且 X/Y/Z 物理体素尺寸均可验证为正值的体积数据。只有 MIP、单张切片、缺失/未验证物理校准的数据只能用于预览；`extract` 成功或生成 sidecar 不等于校准完成，正式计数前必须检查 `calibration_status`/`quantification_ready` 或在外部记录可审计的人工校准依据。
 - 该方法计数的是沿神经走向由合格三维信号支撑的截面交点，不等同于连通域数量，也不等同于三维空间中互不接触的“独立轴突”数量。
+- 跨设备或不同采集条件的数据只有在物理配准和荧光可比性得到证明后才能比较绝对计数；否则只能作为鲁棒性挑战集，检验各数据内部的相对弧长趋势、漏斗、去混合、可靠性和参数包络是否自洽。挑战集结果不是计数准确度的真值验证。
 - 原始文件始终只读。配置、派生体积、标签、表格和质控图写入工作目录，最终结果写入输出目录。
 
 ## 定量契约
@@ -27,6 +28,9 @@ metadata:
 5. 最短合格长度及其指标；分支规则；同一连通域出现多个交点时的拆分、接受或模糊判定规则。
 6. 三维分割的 `T_low/T_high` 与目标截面峰追踪的 `T_weak/T_strong` 分别定义；写明各自作用对象、比较方式、短轨迹候选层，以及是否计入正式计数。
 7. 基础参数、敏感性上下界、可靠性判定策略、质控图、结果表和方法版本。
+8. 跨样本荧光是否经过可审计归一化，以及 `fluorescence_comparability` 状态；记录会影响强度比较的染色/仪器/曝光/增益和采集后处理差异。拍摄日期时间不是通用必填项；只有时间序列、同一视野重复扫描、光漂白实验或用户明确要求时才记录并提供时间/漂白信息。
+9. 几何分辨率来源：中心线、损伤定位、工作带和最终目标截面各自使用的原始或降采样网格；粗几何 MIP 的降采样倍率和物理间距必须传播到几何不确定度，最终三维计数网格不能冒充几何定位分辨率。
+10. 组织带定义如何精确落到每个目标 `s_i` 截面，以及逐距离和整条曲线的可靠性策略；不能用沿 `s` 大尺度平滑的 MIP 掩膜替代精确截面组织证据。
 
 能从元数据或用户材料中无歧义确定的内容直接采用并记录。只有选择会改变生物学解释或输出范围、且无法从现有材料判断时，才向用户提出一个聚焦的问题。
 
@@ -36,13 +40,13 @@ metadata:
 
 优先运行 `scripts/confocal_io.py inspect <file>` 读取元数据并列出 series；该工具以 `tifffile` 直接支持 LSM/TIFF/OME-TIFF，并为 CZI、LIF、ND2、OIF/OIB 及通用 BioIO/AICS reader 提供可选 backend。根据 `recommended_series`、axes、shape、dtype、体素尺寸、`calibration_status` 和 warnings 人工确认主体积，不按文件 page 奇偶性猜测主图。区分主 Z-stack、缩略图、macro 图和其它 series；确认目标通道，不能把通道、时间或拼接块静默平均为 Z。需要标准化时，用 `scripts/confocal_io.py extract` 导出归一化 `(Z,Y,X)` `.npy` 和 sidecar，并在正式定量前确认 `calibration_status=calibrated` 且 `quantification_ready=true`；否则只作预览或按人工可审计校准显式覆盖。具体格式、依赖和轴处理见 [data-and-formats.md](references/data-and-formats.md)。
 
-记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。
+记录原始文件哈希、读取库及版本、shape、dtype、强度范围、物理体素尺寸、通道信息和缺失/重叠区域；同时记录与当前样本相关的染色/成像强度条件。series 选择需区分 raw、deconvolved、merged、未融合 tile、thumbnail、macro、phase 和重复处理副本；名称相近时保留取舍理由，不能只凭 `recommended_series`。对无法整体载入的大体积，优先按 Z 平面或 tile 流式读取，并保存流式 MIP/拉直网格的来源信息；不得把低内存降采样结果误写成原始全分辨率结果。生成稳健显示的预览，检查饱和、视野边界、拼接缝、组织自发荧光和低信噪比区域。将数据覆盖不足、拼接/视野缺口及按预注册规则确认不可用于定量的伪影区合并为唯一权威的 `valid` 掩膜，同时另存失效原因层。饱和区默认保存为风险掩膜和可靠性证据；除非预注册规则明确要求，不得通过“挖掉饱和区再报剩余整数”掩盖偏倚。后续平滑、阈值、连通域和长度判断都不能把 `valid` 外区域当作有效组织。没有经验证的荧光归一化时，`fluorescence_comparability=not_established`，只能比较重采样后的相对形态/趋势或各样本内部趋势，不能比较跨样本绝对计数和原始强度。若存在多时间点、同一视野重复扫描或明确的光漂白/衰减实验，另按其 T 轴和曝光历史处理。细节见 [data-and-formats.md](references/data-and-formats.md)。
 
 ### 2. 建立神经几何并确定损伤原点
 
 先由组织掩膜、追踪或人工标记得到一条粗中心线，再确定规则的工作带、弧长和法向。定义 `s` 从近端指向远端；若起点方向相反，先翻转曲线，不能沿用固定符号解释强度下降。
 
-将原始体积重采样为 `V[z, t, s]`。新网格的 `Δz、Δt、Δs` 必须记录；插值或过采样不会增加原始分辨率。检查工作带是否被曲率、视野边缘或孔洞截断，并为重采样体积生成 `valid[z, t, s]` 覆盖掩膜。
+将原始体积重采样为 `V[z, t, s]`。新网格的 `Δz、Δt、Δs` 必须记录；插值或过采样不会增加原始分辨率。若中心线或损伤原点由降采样 MIP 获得，记录几何网格物理间距、降采样倍率和中心线不确定度，并在损伤过渡附近用全分辨率或较细网格做一次有记录的局部几何精化；最终计数网格的细化不能追溯性提高粗定位网格的几何精度。检查工作带是否被曲率、视野边缘或孔洞截断，并为重采样体积生成 `valid[z, t, s]` 覆盖掩膜及独立几何风险层。
 
 损伤原点的证据优先级为：已知坐标/ROI、独立标记通道或病理标志、人工标注线/轮廓、项目校准的自动 MIP 定位、最后才是无约束强度梯度。彩色标注 JPEG/PNG 只用于几何、训练校准或复核，不得用于定量强度；定量信号始终来自原始校准体积。人工红线可用 `scripts/injury_annotation.py detect` 检测并映射，再用 `intersect` 与物理中心线求交；红色候选是否唯一、边界接触、映射纵横比和 QC overlay 都必须记录。
 
@@ -58,7 +62,7 @@ metadata:
 
 在垂直于神经走向的 Z–横向平面估计缓慢变化背景。默认不对 `s` 平滑以保留损伤边界。对原始体积做正部扣背景，随后施加温和三维平滑；由于低值无效区会在普通平滑中向有效区“渗入”，滤波必须只使用受控的有效支撑（例如带掩膜的归一化卷积），或在明确记录填充规则后仍保持无效区为无效。明确记录最终信号 `S` 的定义和阈值所在单位。
 
-背景核、去噪核和阈值必须按当前数据标定。示例文件中的样本数、强度值或最短长度不是通用常数。强度值和荧光条件不跨样本直接比较；比较样本间结果时说明采集归一化是否成立。
+背景核、去噪核和阈值必须按当前数据标定。示例文件中的样本数、强度值或最短长度不是通用常数。强度值和荧光条件不跨样本直接比较；比较样本间结果时说明采集归一化是否成立。示踪剂浓度、染色效率、仪器增益和曝光会使弱远端信号在不同样本中出现不同程度的可见性，不能仅靠降低阈值“恢复”后把新增事件全部视为真实轴突。只有明确的重复扫描、光漂白实验或 T 时间序列才把扫描历史/曝光累积作为时间相关混杂分析。
 
 ### 4. 分割合格三维结构
 
@@ -78,6 +82,8 @@ metadata:
 对每个距离 `d_i` 计算 `s_i = s_injury + d_i`，且 `s_i` 及其检查窗口必须完整落入有效支撑范围；不得向神经范围外外推。
 
 候选交点来自目标截面附近的窄三维邻域，但最终交点必须在目标截面 `s_i` 的 Z–横向平面或其已校准的连续截面上得到确认。窄切片最大值投影只能用于发现弱信号或检查连续性，不能把切片 MIP 的峰直接当交点数。
+
+组织资格必须在精确目标截面或其校准连续截面上复核。沿 `s` 大尺度平滑得到的 MIP 组织带只能用于发现，不能单独定义截面组织范围，因为它会把邻近层的组织或亮点“抹”到当前截面背景。每个候选还必须满足 `in_target_section_tissue=true`；报告截面组织边界距离/接触比例、候选落在组织掩膜外的泄漏比例及掩膜沿 `s` 的最大闭合尺度。若精确截面组织轮廓不可稳定确定，该距离不得只凭粗 MIP 工作带接受候选。
 
 当组织密集、轴突接触或“可见荧光多但连通簇计数少”时，不得只用目标平面的连通面积或二维连通域数作为轴突数。采用两层证据：
 
@@ -108,13 +114,20 @@ metadata:
 
 开始分割前在配置中写明可靠性策略，包括允许的有效支撑、饱和/边界污染、未决 `ambiguous` 比例、单弱事件影响和参数包络判据。对每个距离按该策略给出 `reliable`、`approximate` 或 `unreliable` 并列出证据。有效支撑缺失、强饱和或边界主导、合并对象无法拆分、结果依赖单个弱事件或参数包络改变解释时，应降级并解释；不得只凭计数大小判定可靠性。支撑不足时计数用空值而不是 `0`。
 
-报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离漏斗和限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
+除逐距离状态外，再给出整条曲线的 `curve_status`。预注册至少一个曲线级门槛（基线建议：`reliable` 距离比例 `<60%`、多数配置不保持预期趋势、或参数包络跨越趋势方向时不得称整条曲线精确）。单个零计数截面即使包络宽度为零，也不自动证明整条曲线可靠；必须结合相邻距离、组织掩膜和曲线级包络判断。
+
+报告必须写明计数定义、`0 µm` 是否包含、分支/去混合规则、强与弱轨迹规则、长度指标和过滤值、闭合间隙、短轨迹候选层、参数敏感性范围、逐距离与曲线级可靠性、逐距离漏斗、荧光可比性和几何分辨率限制，以及二维/MIP 未用于最终计数的原因。最小表格字段和质控清单见 [qc-and-reporting.md](references/qc-and-reporting.md)。
+
+若任务是把多设备数据用作鲁棒性挑战集，而非估计绝对准确度，按 [robustness-challenge.md](references/robustness-challenge.md) 预注册并运行趋势、漏斗可加性、去混合方向性、强种子约束、可靠性/包络一致性和曲线级可用性检查。可用 `scripts/robustness_eval.py` 生成机器可读评估表；结果只能证明流程自洽和失败模式是否被正确识别，不能再标为计数真值验证。
 
 ## 完成前检查
 
 - [ ] 原始数据未被修改，输入哈希、软件版本和全部参数可追溯。
+- [ ] 跨样本强度/计数的 `fluorescence_comparability` 已判断；不能证明可比时未把跨设备绝对计数或原始强度解释为生物学差异。拍摄日期不是通用必填项；多时间点、复扫或光漂白实验已单独记录时间/曝光历史。
 - [ ] 物理轴、单位、通道和有效掩膜已核对；未把缩略图、时间点或拼接块误作 Z。
+- [ ] series 的 raw/deconvolved/merged/tile/duplicate 语义已核对；大体积流式读取或降采样步骤有来源、物理间距和内存策略记录。
 - [ ] 中心线、方向、损伤原点、弧长和重采样网格已由质控图确认。
+- [ ] 几何定位网格与最终三维检测网格分别记录；降采样几何 MIP 的间距、倍率、不确定度和局部精化结果已报告，未用最终插值网格冒充原始定位分辨率。
 - [ ] 若使用人工红线标注，已保存原标注、唯一性/映射/中心线交点、近端方向依据、标注不确定度和是否进行过梯度精化的证据；标注 JPEG 未被用作定量强度。
 - [ ] 若使用无人工标记的自动定位，已保存未标注 MIP 输入、自动中心线、方向对比度、特征曲线、损伤峰显著度、置信度/不确定度和 `auto_reliable|auto_approximate|auto_ambiguous`；未把调试用彩色标记当作运行时输入。
 - [ ] 最终资格来自完整三维对象，交点来自目标截面或连续截面证据，MIP 仅用于发现和展示。
@@ -124,7 +137,10 @@ metadata:
 - [ ] 若使用强/弱滞回追踪，弱目标峰必须连接到强种子和合格三维轨迹；短于主长度标准的候选单独保存。
 - [ ] 每个距离均有候选漏斗，能区分阈值损失、短轨迹、无强种子、无三维标签、边界和模糊损失。
 - [ ] 每个可分辨候选只有一个互斥终态；阶段计数和终态计数没有被混加为同一层漏斗。
+- [ ] 候选在精确目标截面上属于组织内；已报告组织边界接触/掩膜外泄漏比例，未用沿 `s` 大尺度平滑 MIP 带代替截面组织证据。
 - [ ] 参数敏感性包络和可靠性理由已逐距离报告，不将它表述为置信区间。
+- [ ] 已分别报告逐距离与曲线级可靠性；低可靠距离比例、零计数截面和包络是否足以阻止整条曲线的精确解释已明确说明。
+- [ ] 若作为跨设备鲁棒性挑战集，趋势、漏斗可加性、去混合方向性、强种子对照、可靠性和包络检查已运行并逐项报告，且未把挑战通过写成绝对计数准确。
 - [ ] 原始预览、拉直图、逐截面图、对象/交点表、计数表和摘要相互一致。
 
 ## 按需参考
@@ -133,8 +149,10 @@ metadata:
 - 多峰/脊线去混合、强/弱轨迹和候选漏斗：[deblending-and-audit.md](references/deblending-and-audit.md)
 - 不同共聚焦格式、轴、通道、拼接和校准处理：[data-and-formats.md](references/data-and-formats.md)
 - 质控、可靠性、输出字段和报告模板：[qc-and-reporting.md](references/qc-and-reporting.md)
+- 多设备鲁棒性挑战集、荧光可比性和曲线级判定：[robustness-challenge.md](references/robustness-challenge.md)
 - 人工损伤标注、方向锚定、梯度精化及跨坐标等变测试：[injury-origin.md](references/injury-origin.md)
 - 多格式元数据盘点与带校准状态检查的 ZYX 体积提取：`scripts/confocal_io.py`
 - 红色人工损伤线检测、坐标映射与中心线求交：`scripts/injury_annotation.py`
 - 无人工标记 MIP 的自动中心线、近端方向和损伤原点推断：`scripts/auto_injury.py`
 - 自动方向在旋转、镜像、转置、强度缩放和重采样下的坐标回归：`scripts/direction_regression.py`
+- 趋势、漏斗、去混合方向性、强种子约束和可靠性/包络的挑战集评估：`scripts/robustness_eval.py`
