@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this skill in academic work, please cite it using these metadata."
 title: "confocal-axon-quantification"
-abstract: "A reusable dual-format agent instruction package for three-dimensional confocal quantification of regenerating axons along a curved nerve."
+abstract: "Historical release v1.3.0 of a reusable agent-skill package for three-dimensional confocal quantification of regenerating axons. Adds `scripts/confocal_io.py inspect/extract` with LSM/TIFF/OME-TIFF support and adapters for CZI, LIF, ND2, OIF/OIB, and related formats. Emits series, axes, shape, dtype, voxel size, calibration status, recommended series, and standard ZYX sidecars."
 type: software
 version: 1.3.0
 date-released: 2026-12-22
